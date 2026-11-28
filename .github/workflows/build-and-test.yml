@@ -1,0 +1,62 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Restore solution
+        run: dotnet restore Dpax.slnx
+
+      - name: Build solution
+        run: dotnet build Dpax.slnx --configuration Release --no-restore
+
+      - name: Run all test projects
+        shell: bash
+        run: |
+          shopt -s globstar nullglob
+          projects=(tests/**/*.csproj)
+
+          if (( ${#projects[@]} == 0 )); then
+            echo "No test projects found under tests/."
+            exit 1
+          fi
+
+          status=0
+          for project in "${projects[@]}"; do
+            # Build here too so new projects run even before they are added to the solution.
+            # Keep reports separate and run every project even if an earlier one fails.
+            dotnet test --project "$project" --configuration Release --no-progress \
+              --results-directory "$GITHUB_WORKSPACE/TestResults/${project%.csproj}" \
+              --results-directory-layout per-module \
+              --report-xunit-html --report-xunit-trx || status=1
+          done
+          exit "$status"
+
+      - name: Upload test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: TestResults/
+          if-no-files-found: warn
+          retention-days: 14

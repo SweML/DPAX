@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/.github/workflows/">
+    <File Path=".github/workflows/build-and-test.yml" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Dpax/Dpax.csproj" />
   </Folder>
