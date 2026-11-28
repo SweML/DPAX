@@ -43,14 +43,25 @@ jobs:
 
           status=0
           for project in "${projects[@]}"; do
+            report_directory="${project#tests/}"
+            report_directory="${report_directory%/*}"
             # Build here too so new projects run even before they are added to the solution.
             # Keep reports separate and run every project even if an earlier one fails.
             dotnet test --project "$project" --configuration Release --no-progress \
-              --results-directory "$GITHUB_WORKSPACE/TestResults/${project%.csproj}" \
-              --results-directory-layout per-module \
-              --report-xunit-html --report-xunit-trx || status=1
+              --results-directory "$GITHUB_WORKSPACE/TestResults/$report_directory" \
+              --report-ctrf --report-xunit-html --report-xunit-trx || status=1
           done
           exit "$status"
+
+      - name: Show test results in run summary
+        if: ${{ !cancelled() && hashFiles('TestResults/**/*.ctrf') != '' }}
+        uses: ctrf-io/github-test-reporter@v1
+        with:
+          report-path: TestResults/**/*.ctrf
+          summary-report: true
+          test-report: true
+          failed-report: true
+          report-order: summary-report,failed-report,test-report
 
       - name: Upload test reports
         if: ${{ !cancelled() }}
