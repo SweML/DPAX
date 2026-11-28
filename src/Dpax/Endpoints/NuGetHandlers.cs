@@ -1,42 +1,31 @@
 ﻿using Dpax.Dtos;
+using Dpax.Extensions;
 
 namespace Dpax.Endpoints;
 
 public static class NuGetHandlers
 {
-    internal static async Task<IResult> ServiceIndex()
+    internal static IResult ServiceIndex(
+        HttpContext httpContext,
+        EndpointDataSource endpointDataSource
+    )
     {
-        var serviceIndex = new ServiceIndexDto()
-        {
-            Version = "3.0.0",
-            Resources = new List<IndexResourceDto>()
+        var hostUrl = httpContext.HostUrl();
+
+        var resources = endpointDataSource
+            .Endpoints.SelectMany(endpoint =>
+                endpoint.Metadata.GetOrderedMetadata<NuGetResourceMetadata>()
+            )
+            .Distinct()
+            .Select(metadata => new IndexResourceDto()
             {
-                new IndexResourceDto()
-                {
-                    Id = "https://localhost:7181/v3/search",
-                    Type = "SearchQueryService",
-                    Comment = "Query endpoint of NuGet Search service (primary)",
-                },
-                new IndexResourceDto()
-                {
-                    Id = "https://localhost:7181/v3/search",
-                    Type = "SearchQueryService/3.0.0-beta",
-                    Comment = "Query endpoint of NuGet Search service (primary)",
-                },
-                new IndexResourceDto()
-                {
-                    Id = "https://localhost:7181/v3/search",
-                    Type = "SearchQueryService/3.0.0-rc",
-                    Comment = "Query endpoint of NuGet Search service (primary)",
-                },
-                new IndexResourceDto()
-                {
-                    Id = "https://localhost:7181/v3/search",
-                    Type = "SearchQueryService/3.5.0",
-                    Comment = "Query endpoint of NuGet Search service (primary)",
-                },
-            },
-        };
+                Id = $"{hostUrl}{metadata.RelativePath}",
+                Type = metadata.ResourceType,
+                Comment = metadata.Comment,
+            })
+            .ToList();
+
+        var serviceIndex = new ServiceIndexDto() { Version = "3.0.0", Resources = resources };
         return TypedResults.Ok(serviceIndex);
     }
 

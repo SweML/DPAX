@@ -9,5 +9,7 @@ public record IndexResourceDto
 
     [JsonPropertyName("@type")]
     public required string Type { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Comment { get; init; }
 }
