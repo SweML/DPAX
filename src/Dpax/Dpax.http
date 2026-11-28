@@ -1,0 +1,22 @@
+@Dpax_HostAddress = http://localhost:5195
+
+GET {{Dpax_HostAddress}}/openapi/v1.json
+Accept: application/json
+
+###
+
+GET {{Dpax_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
+
+GET {{Dpax_HostAddress}}/v3/index.json/
+Accept: application/json
+
+###
+
+GET {{Dpax_HostAddress}}/v3/search
+Accept: application/json
+
+###
+

@@ -1,0 +1,13 @@
+﻿using System.Text.Json.Serialization;
+
+namespace Dpax.Dtos;
+
+public record IndexResourceDto
+{
+    [JsonPropertyName("@id")]
+    public required string Id { get; init; }
+
+    [JsonPropertyName("@type")]
+    public required string Type { get; init; }
+    public string? Comment { get; init; }
+}

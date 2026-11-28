@@ -1,0 +1,27 @@
+﻿namespace Dpax.Dtos;
+
+public sealed record SearchResultDto
+{
+    public required string Id { get; init; }
+
+    public required string Version { get; init; }
+
+    public string? Description { get; init; }
+
+    public string? Title { get; init; }
+
+    public string? Registration { get; init; }
+
+    public IReadOnlyList<string> Authors { get; init; } = [];
+
+    public IReadOnlyList<string> Tags { get; init; } = [];
+
+    public long TotalDownloads { get; init; }
+
+    public bool Verified { get; init; }
+
+    public IReadOnlyList<SearchVersionDto> Versions { get; init; } = [];
+
+    public IReadOnlyList<PackageTypeDto> PackageTypes { get; init; } =
+    [new() { Name = "Dependency" }];
+}
