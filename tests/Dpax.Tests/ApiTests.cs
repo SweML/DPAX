@@ -15,17 +15,6 @@ public class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
-    public async Task Test1()
-    {
-        var response = await _client.GetAsync(
-            "/weatherforecast",
-            TestContext.Current.CancellationToken
-        );
-        response.EnsureSuccessStatusCode();
-        Assert.True(true);
-    }
-
-    [Fact]
     public async Task ServiceIndex_ReturnsEndpoints()
     {
         var response = await _client.GetAsync(

@@ -5,11 +5,6 @@ Accept: application/json
 
 ###
 
-GET {{Dpax_HostAddress}}/weatherforecast/
-Accept: application/json
-
-###
-
 GET {{Dpax_HostAddress}}/v3/index.json/
 Accept: application/json
 
