@@ -1,5 +1,6 @@
 ﻿using Dpax.Dtos;
 using Dpax.Extensions;
+using Dpax.Services;
 
 namespace Dpax.Endpoints;
 
@@ -7,23 +8,12 @@ public static class NuGetHandlers
 {
     internal static IResult ServiceIndex(
         HttpContext httpContext,
-        EndpointDataSource endpointDataSource
+        ServiceIndexService serviceIndexService
     )
     {
         var hostUrl = httpContext.HostUrl();
 
-        var resources = endpointDataSource
-            .Endpoints.SelectMany(endpoint =>
-                endpoint.Metadata.GetOrderedMetadata<NuGetResourceMetadata>()
-            )
-            .Distinct()
-            .Select(metadata => new IndexResourceDto()
-            {
-                Id = $"{hostUrl}{metadata.RelativePath}",
-                Type = metadata.ResourceType,
-                Comment = metadata.Comment,
-            })
-            .ToList();
+        var resources = serviceIndexService.IndexResources(hostUrl);
 
         var serviceIndex = new ServiceIndexDto() { Version = "3.0.0", Resources = resources };
         return TypedResults.Ok(serviceIndex);
