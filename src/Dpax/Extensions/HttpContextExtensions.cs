@@ -1,5 +1,3 @@
-using System;
-
 namespace Dpax.Extensions;
 
 public static class HttpContextExtensions

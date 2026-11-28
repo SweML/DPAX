@@ -1,4 +1,4 @@
-﻿namespace Dpax.Dtos;
+namespace Dpax.Dtos;
 
 public sealed record PackageTypeDto
 {

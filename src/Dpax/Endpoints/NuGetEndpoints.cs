@@ -1,4 +1,4 @@
-﻿namespace Dpax.Endpoints;
+namespace Dpax.Endpoints;
 
 public static class NuGetEndpoints
 {

@@ -11,6 +11,26 @@ permissions:
   contents: read
 
 jobs:
+  format:
+    name: Formatting
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Restore solution
+        run: dotnet restore Dpax.slnx
+
+      - name: Check formatting and code style
+        run: dotnet format Dpax.slnx --verify-no-changes --no-restore --severity warn
+
   build-and-test:
     name: Build and test (${{ matrix.os }})
     strategy:
@@ -32,8 +52,8 @@ jobs:
       - name: Restore solution
         run: dotnet restore Dpax.slnx
 
-      - name: Build solution
-        run: dotnet build Dpax.slnx --configuration Release --no-restore
+      - name: Build solution and check analyzers
+        run: dotnet build Dpax.slnx --configuration Release --no-restore --warnaserror
 
       - name: Run all test projects
         shell: bash

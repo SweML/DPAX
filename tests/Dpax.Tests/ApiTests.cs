@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Text.Json;
 using Dpax.Dtos;
 using Microsoft.AspNetCore.Mvc.Testing;
