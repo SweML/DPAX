@@ -136,12 +136,15 @@ public sealed class FileSystemStorageServiceTests : IDisposable
         );
     }
 
-    [Fact]
-    public async Task StoreObject_WithConcurrentWriters_StoresExactlyOneCompleteObject()
+    [Theory]
+    [InlineData(2)]
+    [InlineData(8)]
+    [InlineData(32)]
+    public async Task StoreObject_WithConcurrentWriters_StoresExactlyOneCompleteObject(int writerCount)
     {
         var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         byte[][] contents = Enumerable
-            .Range(1, 8)
+            .Range(1, writerCount)
             .Select(value => Enumerable.Repeat((byte)value, 1024).ToArray())
             .ToArray();
         var attempts = contents
@@ -154,8 +157,12 @@ public sealed class FileSystemStorageServiceTests : IDisposable
                             TestContext.Current.CancellationToken
                         );
                         using var source = new MemoryStream(payload, writable: false);
+                        var storage = new FileSystemStorageService(
+                            NullLogger<FileSystemStorageService>.Instance,
+                            _storageRoot
+                        );
                         return await Record.ExceptionAsync(() =>
-                            _storage.StoreObject("package.nupkg", source, TestContext.Current.CancellationToken)
+                            storage.StoreObject("package.nupkg", source, TestContext.Current.CancellationToken)
                         );
                     },
                     TestContext.Current.CancellationToken
@@ -176,6 +183,7 @@ public sealed class FileSystemStorageServiceTests : IDisposable
             TestContext.Current.CancellationToken
         );
         Assert.Equal(contents[winner], actual);
+        Assert.Single(Directory.GetFiles(_storageRoot));
     }
 
     [Fact]

@@ -80,8 +80,9 @@ public class FileSystemStorageService(
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            File.Move(temporaryPath, path, overwrite: false);
-            temporaryFileCreated = false;
+
+            // Reserves the path by creating a link.
+            File.CreateHardLink(path, temporaryPath);
         }
         finally
         {
