@@ -12,7 +12,12 @@ permissions:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    name: Build and test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
 
     steps:
@@ -49,7 +54,9 @@ jobs:
             # Keep reports separate and run every project even if an earlier one fails.
             dotnet test --project "$project" --configuration Release --no-progress \
               --results-directory "$GITHUB_WORKSPACE/TestResults/$report_directory" \
-              --report-ctrf --report-xunit-html --report-xunit-trx || status=1
+              --report-ctrf --report-xunit-html --report-xunit-trx \
+              --coverage --coverage-output-format cobertura \
+              --coverage-settings "$GITHUB_WORKSPACE/tests/coverage.config" || status=1
           done
           exit "$status"
 
@@ -57,17 +64,44 @@ jobs:
         if: ${{ !cancelled() && hashFiles('TestResults/**/*.ctrf') != '' }}
         uses: ctrf-io/github-test-reporter@v1
         with:
+          title: Tests (${{ runner.os }})
           report-path: TestResults/**/*.ctrf
           summary-report: true
           test-report: true
           failed-report: true
           report-order: summary-report,failed-report,test-report
 
+      - name: Generate coverage report
+        id: coverage-report
+        if: ${{ !cancelled() && hashFiles('TestResults/**/*.cobertura.xml') != '' }}
+        uses: danielpalme/ReportGenerator-GitHub-Action@v5
+        with:
+          reports: TestResults/**/*.cobertura.xml
+          targetdir: CoverageReport
+          reporttypes: Html;MarkdownSummaryGithub
+          title: Coverage (${{ runner.os }})
+
+      - name: Show coverage in run summary
+        if: ${{ !cancelled() && steps.coverage-report.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          "## Coverage ($env:RUNNER_OS)" >> $env:GITHUB_STEP_SUMMARY
+          Get-Content CoverageReport/SummaryGithub.md >> $env:GITHUB_STEP_SUMMARY
+
       - name: Upload test reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: test-results
+          name: test-results-${{ runner.os }}
           path: TestResults/
           if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload coverage report
+        if: ${{ !cancelled() && steps.coverage-report.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-${{ runner.os }}
+          path: CoverageReport/
+          if-no-files-found: error
           retention-days: 14
