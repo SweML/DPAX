@@ -7,6 +7,12 @@ public class FileSystemStorageService(
 {
     private readonly string _anchoredPath = Path.GetFullPath(rootPath ?? AppContext.BaseDirectory);
 
+    public Task DeleteObject(string objectPath)
+    {
+        File.Delete(ResolvePath(objectPath));
+        return Task.CompletedTask;
+    }
+
     public Task<Stream?> GetObject(string objectPath, CancellationToken cancellationToken = default)
     {
         string path = ResolvePath(objectPath);
@@ -35,6 +41,20 @@ public class FileSystemStorageService(
         {
             return Task.FromResult<Stream?>(null);
         }
+    }
+
+    public Task RenameObject(string oldName, string newName, CancellationToken ct = default)
+    {
+        string oldPath = ResolvePath(oldName);
+        string newPath = ResolvePath(newName);
+
+        ct.ThrowIfCancellationRequested();
+
+        Directory.CreateDirectory(Path.GetDirectoryName(newPath)!);
+
+        File.Move(oldPath, newPath, overwrite: false);
+
+        return Task.CompletedTask;
     }
 
     public async Task StoreObject(

@@ -1,6 +1,9 @@
+using System.Diagnostics.CodeAnalysis;
 using Dpax.Dtos;
 using Dpax.Extensions;
 using Dpax.Services;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Net.Http.Headers;
 
 namespace Dpax.Endpoints;
 
@@ -37,5 +40,49 @@ public static class NuGetHandlers
         }
 
         return TypedResults.Ok(new SearchResponseDto());
+    }
+
+    internal static async Task<IResult> PublishPackage(
+        HttpRequest request,
+        PackageService packageService,
+        CancellationToken ct
+    )
+    {
+        if (!RequestHasMultiPartFormData(request, out var contentType))
+        {
+            return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+        }
+
+        var boundary = HeaderUtilities.RemoveQuotes(contentType.Boundary).Value;
+
+        if (string.IsNullOrWhiteSpace(boundary))
+        {
+            return Results.BadRequest("Missing multipart boundary.");
+        }
+
+        var multipartReader = new MultipartReader(boundary, request.Body);
+        var packageSection = await multipartReader.ReadNextSectionAsync(ct);
+
+        if (packageSection is null)
+        {
+            return Results.BadRequest("Missing package.");
+        }
+
+        await packageService.UploadPackage(packageSection.Body, ct);
+
+        return Results.StatusCode(StatusCodes.Status201Created);
+    }
+
+    private static bool RequestHasMultiPartFormData(
+        HttpRequest request,
+        [NotNullWhen(true)] out MediaTypeHeaderValue? contentType
+    )
+    {
+        return MediaTypeHeaderValue.TryParse(request.ContentType, out contentType)
+            && string.Equals(
+                contentType.MediaType.Value,
+                "multipart/form-data",
+                StringComparison.OrdinalIgnoreCase
+            );
     }
 }

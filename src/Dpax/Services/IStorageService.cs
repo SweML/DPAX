@@ -8,6 +8,10 @@ public interface IStorageService
     /// </summary>
     Task StoreObject(string filePath, Stream stream, CancellationToken cancellationToken = default);
 
+    Task RenameObject(string oldName, string newName, CancellationToken ct);
+
+    Task DeleteObject(string objectPath);
+
     /// <summary>
     /// Opens an object for reading, or returns null if it does not exist.
     /// The caller owns and must dispose the returned stream.

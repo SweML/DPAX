@@ -8,6 +8,8 @@ builder.Services.AddOpenApi();
 
 builder.Services.AddSingleton<IdentificationMiddleware>();
 builder.Services.AddSingleton<ServiceIndexService>();
+builder.Services.AddSingleton<IStorageService, FileSystemStorageService>();
+builder.Services.AddSingleton<PackageService>();
 
 var app = builder.Build();
 
