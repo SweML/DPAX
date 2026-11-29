@@ -6,7 +6,6 @@ using Dpax.Services;
 using Dpax.Services.Package;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Net.Http.Headers;
-using HttpResults = Microsoft.AspNetCore.Http.Results;
 
 namespace Dpax.Endpoints;
 
@@ -53,14 +52,14 @@ public static class NuGetHandlers
     {
         if (!RequestHasMultiPartFormData(request, out var contentType))
         {
-            return HttpResults.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+            return TypedResults.StatusCode(StatusCodes.Status415UnsupportedMediaType);
         }
 
         var boundary = HeaderUtilities.RemoveQuotes(contentType.Boundary).Value;
 
         if (string.IsNullOrWhiteSpace(boundary))
         {
-            return HttpResults.BadRequest("Missing multipart boundary.");
+            return TypedResults.BadRequest("Missing multipart boundary.");
         }
 
         var multipartReader = new MultipartReader(boundary, request.Body);
@@ -71,12 +70,12 @@ public static class NuGetHandlers
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException)
         {
-            return HttpResults.BadRequest("Invalid multipart request.");
+            return TypedResults.BadRequest("Invalid multipart request.");
         }
 
         if (packageSection is null)
         {
-            return HttpResults.BadRequest("Missing package.");
+            return TypedResults.BadRequest("Missing package.");
         }
 
         // Classify errors from reading the HTTP body separately from storage I/O errors.
@@ -88,16 +87,16 @@ public static class NuGetHandlers
         }
         catch (InvalidDataException)
         {
-            return HttpResults.BadRequest("Invalid multipart package content.");
+            return TypedResults.BadRequest("Invalid multipart package content.");
         }
 
         return result switch
         {
-            Success<PackageIdentity> => HttpResults.StatusCode(StatusCodes.Status201Created),
+            Success<PackageIdentity> => TypedResults.Created(),
             Failure<PublishError> failure => failure.Error switch
             {
-                InvalidPackage invalid => HttpResults.BadRequest(invalid.Message),
-                PackageAlreadyExists duplicate => HttpResults.Conflict(
+                InvalidPackage invalid => TypedResults.BadRequest(invalid.Message),
+                PackageAlreadyExists duplicate => TypedResults.Conflict(
                     $"Package '{duplicate.Id}' version '{duplicate.Version}' already exists."),
             },
         };
