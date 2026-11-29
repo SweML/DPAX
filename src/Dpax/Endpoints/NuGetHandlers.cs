@@ -1,9 +1,12 @@
 using System.Diagnostics.CodeAnalysis;
 using Dpax.Dtos;
 using Dpax.Extensions;
+using Dpax.Results;
 using Dpax.Services;
+using Dpax.Services.Package;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Net.Http.Headers;
+using HttpResults = Microsoft.AspNetCore.Http.Results;
 
 namespace Dpax.Endpoints;
 
@@ -50,27 +53,54 @@ public static class NuGetHandlers
     {
         if (!RequestHasMultiPartFormData(request, out var contentType))
         {
-            return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+            return HttpResults.StatusCode(StatusCodes.Status415UnsupportedMediaType);
         }
 
         var boundary = HeaderUtilities.RemoveQuotes(contentType.Boundary).Value;
 
         if (string.IsNullOrWhiteSpace(boundary))
         {
-            return Results.BadRequest("Missing multipart boundary.");
+            return HttpResults.BadRequest("Missing multipart boundary.");
         }
 
         var multipartReader = new MultipartReader(boundary, request.Body);
-        var packageSection = await multipartReader.ReadNextSectionAsync(ct);
+        MultipartSection? packageSection;
+        try
+        {
+            packageSection = await multipartReader.ReadNextSectionAsync(ct);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException)
+        {
+            return HttpResults.BadRequest("Invalid multipart request.");
+        }
 
         if (packageSection is null)
         {
-            return Results.BadRequest("Missing package.");
+            return HttpResults.BadRequest("Missing package.");
         }
 
-        await packageService.UploadPackage(packageSection.Body, ct);
+        // Classify errors from reading the HTTP body separately from storage I/O errors.
+        using var packageStream = new PackageUploadStream(packageSection.Body);
+        Result<PackageIdentity, PublishError> result;
+        try
+        {
+            result = await packageService.UploadPackage(packageStream, ct);
+        }
+        catch (InvalidDataException)
+        {
+            return HttpResults.BadRequest("Invalid multipart package content.");
+        }
 
-        return Results.StatusCode(StatusCodes.Status201Created);
+        return result switch
+        {
+            Success<PackageIdentity> => HttpResults.StatusCode(StatusCodes.Status201Created),
+            Failure<PublishError> failure => failure.Error switch
+            {
+                InvalidPackage invalid => HttpResults.BadRequest(invalid.Message),
+                PackageAlreadyExists duplicate => HttpResults.Conflict(
+                    $"Package '{duplicate.Id}' version '{duplicate.Version}' already exists."),
+            },
+        };
     }
 
     private static bool RequestHasMultiPartFormData(

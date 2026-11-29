@@ -1,0 +1,211 @@
+using System.IO.Compression;
+using System.Net;
+using System.Text;
+using Dpax.Results;
+using Dpax.Services;
+using Dpax.Services.Package;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Dpax.Tests;
+
+public sealed class PublishPackageTests : IDisposable
+{
+    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("Dpax.Publish.Tests.");
+    private readonly FileSystemStorageService _storage;
+    private readonly WebApplicationFactory<Program> _factory;
+    private readonly HttpClient _client;
+    private CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public PublishPackageTests()
+    {
+        _storage = new FileSystemStorageService(
+            NullLogger<FileSystemStorageService>.Instance, _directory.FullName);
+        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IStorageService>();
+                services.AddSingleton<IStorageService>(_storage);
+            }));
+        _client = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+        });
+    }
+
+    [Fact]
+    public async Task Publish_ValidPackage_PreservesAllBytesAndRemovesTemporaryObjects()
+    {
+        byte[] package = CreatePackage();
+        using var body = CreateUpload(package);
+
+        using var response = await _client.PutAsync("/v3/package", body, Ct);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(package, await File.ReadAllBytesAsync(
+            Path.Combine(_directory.FullName, "Example-1.0.0.nupkg"), Ct));
+        Assert.Single(_directory.GetFiles());
+    }
+
+    [Theory]
+    [InlineData("not a zip", false)]
+    [InlineData("<package>", true)]
+    [InlineData("<package><metadata><version>1.0.0</version></metadata></package>", true)]
+    [InlineData("<package><metadata><id>Example</id></metadata></package>", true)]
+    public async Task Publish_InvalidPackage_ReturnsBadRequestAndCleansUp(string content, bool zip)
+    {
+        using var body = CreateUpload(zip ? CreatePackage(content) : Encoding.UTF8.GetBytes(content));
+
+        using var response = await _client.PutAsync("/v3/package", body, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(_directory.GetFiles());
+    }
+
+    [Fact]
+    public async Task Publish_ConcurrentDuplicates_CreatesOnePackageAndReturnsConflictForTheRest()
+    {
+        byte[] package = CreatePackage();
+        var responses = await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ =>
+        {
+            using var body = CreateUpload(package);
+            return await _client.PutAsync("/v3/package", body, Ct);
+        }));
+        try
+        {
+            Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Created);
+            Assert.Equal(7, responses.Count(response => response.StatusCode == HttpStatusCode.Conflict));
+            Assert.Equal(package, await File.ReadAllBytesAsync(
+                Path.Combine(_directory.FullName, "Example-1.0.0.nupkg"), Ct));
+            Assert.Single(_directory.GetFiles());
+        }
+        finally
+        {
+            foreach (var response in responses)
+                response.Dispose();
+        }
+    }
+
+    [Theory]
+    [InlineData("text/plain", "anything", HttpStatusCode.UnsupportedMediaType)]
+    [InlineData("multipart/form-data", "anything", HttpStatusCode.BadRequest)]
+    [InlineData("multipart/form-data; boundary=test", "--test--\r\n", HttpStatusCode.BadRequest)]
+    [InlineData("multipart/form-data; boundary=test", "garbage", HttpStatusCode.BadRequest)]
+    [InlineData("multipart/form-data; boundary=test",
+        "--test\r\nContent-Disposition: form-data; name=package\r\n\r\ntruncated",
+        HttpStatusCode.BadRequest)]
+    public async Task Publish_InvalidRequest_ReturnsClientErrorAndCleansUp(
+        string contentType, string content, HttpStatusCode expected)
+    {
+        using var body = new ByteArrayContent(Encoding.UTF8.GetBytes(content));
+        body.Headers.TryAddWithoutValidation("Content-Type", contentType);
+
+        using var response = await _client.PutAsync("/v3/package", body, Ct);
+
+        Assert.Equal(expected, response.StatusCode);
+        Assert.Empty(_directory.GetFiles());
+    }
+
+    [Fact]
+    public async Task Upload_StorageFailure_PropagatesOriginalExceptionAndCleansUp()
+    {
+        var failure = new IOException("Simulated disk failure.");
+        var service = CreateService(new RenameFailureStorage(_storage, failure));
+        using var package = new MemoryStream(CreatePackage());
+
+        var actual = await Assert.ThrowsAsync<IOException>(() => service.UploadPackage(package, Ct));
+
+        Assert.Same(failure, actual);
+        Assert.Empty(_directory.GetFiles());
+    }
+
+    [Fact]
+    public async Task Upload_CancellationDuringRename_PropagatesCancellationAndCleansUp()
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        cancellation.Cancel();
+        var failure = new OperationCanceledException(cancellation.Token);
+        var service = CreateService(new RenameFailureStorage(_storage, failure));
+        using var package = new MemoryStream(CreatePackage());
+
+        var actual = await Assert.ThrowsAsync<OperationCanceledException>(() => service.UploadPackage(package, Ct));
+
+        Assert.Same(failure, actual);
+        Assert.Empty(_directory.GetFiles());
+    }
+
+    [Fact]
+    public async Task Upload_CleanupFailure_PreservesTheInvalidPackageResult()
+    {
+        var service = CreateService(new RenameFailureStorage(
+            _storage, new IOException("Unused rename failure."), failCleanup: true));
+        using var package = new MemoryStream(CreatePackage("<package>"));
+
+        var result = await service.UploadPackage(package, Ct);
+
+        var error = result switch
+        {
+            Success<PackageIdentity> => throw new InvalidOperationException("Expected invalid package."),
+            Failure<PublishError> failure => failure.Error,
+        };
+        Assert.True(error is InvalidPackage);
+    }
+
+    private static PackageService CreateService(IStorageService storage) =>
+        new(NullLogger<PackageService>.Instance, storage);
+
+    private static MultipartFormDataContent CreateUpload(byte[] package)
+    {
+        var body = new MultipartFormDataContent();
+        // NuGet ignores the part name and file name; the first section is the package.
+        body.Add(new ByteArrayContent(package), "arbitrary-name", "arbitrary-file.nupkg");
+        return body;
+    }
+
+    private static byte[] CreatePackage(string? manifest = null)
+    {
+        using var package = new MemoryStream();
+        using (var archive = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var writer = new StreamWriter(archive.CreateEntry("Example.nuspec").Open());
+            writer.Write(manifest ?? """
+                <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+                  <metadata>
+                    <id>Example</id>
+                    <version>1.0.0</version>
+                    <authors>Dpax</authors>
+                    <description>Test package.</description>
+                  </metadata>
+                </package>
+                """);
+        }
+        return package.ToArray();
+    }
+
+    public void Dispose()
+    {
+        _client.Dispose();
+        _factory.Dispose();
+        _directory.Delete(recursive: true);
+    }
+
+    private sealed class RenameFailureStorage(
+        IStorageService storage, Exception failure, bool failCleanup = false) : IStorageService
+    {
+        public Task StoreObject(string path, Stream stream, CancellationToken cancellationToken = default) =>
+            storage.StoreObject(path, stream, cancellationToken);
+
+        public Task<Stream?> GetObject(string path, CancellationToken cancellationToken = default) =>
+            storage.GetObject(path, cancellationToken);
+
+        public Task RenameObject(string oldName, string newName, CancellationToken ct) =>
+            Task.FromException(failure);
+
+        public Task DeleteObject(string path) => failCleanup
+            ? Task.FromException(new IOException("Simulated cleanup failure."))
+            : storage.DeleteObject(path);
+    }
+}

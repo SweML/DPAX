@@ -1,6 +1,7 @@
-using System;
 using System.IO.Compression;
+using System.Xml;
 using System.Xml.Linq;
+using Dpax.Results;
 
 namespace Dpax.Services.Package;
 
@@ -28,7 +29,19 @@ public class PackageReader
         return XDocument.Load(manifestStream);
     }
 
-    public static (string Id, string Version) ReadIdentity(Stream packageStream)
+    public static Result<PackageIdentity, InvalidPackage> ReadIdentity(Stream packageStream)
+    {
+        try
+        {
+            return new Success<PackageIdentity>(ReadRequiredIdentity(packageStream));
+        }
+        catch (Exception ex) when (ex is InvalidDataException or XmlException)
+        {
+            return new Failure<InvalidPackage>(new InvalidPackage(ex.Message));
+        }
+    }
+
+    private static PackageIdentity ReadRequiredIdentity(Stream packageStream)
     {
         var manifest = ReadManifest(packageStream);
 
@@ -52,6 +65,6 @@ public class PackageReader
         if (string.IsNullOrWhiteSpace(version))
             throw new InvalidDataException("Manifest is missing a package version.");
 
-        return (id, version);
+        return new PackageIdentity(id, version);
     }
 }

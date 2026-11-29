@@ -1,3 +1,4 @@
+using Dpax.Results;
 using Dpax.Services.Package;
 
 namespace Dpax.Services;
@@ -7,7 +8,7 @@ public class PackageService(ILogger<PackageService> logger, IStorageService stor
     private readonly HashSet<string> _packages = [];
     private readonly Lock _packagesLock = new();
 
-    public async Task UploadPackage(Stream file, CancellationToken ct)
+    public async Task<Result<PackageIdentity, PublishError>> UploadPackage(Stream file, CancellationToken ct)
     {
         var tempName = Guid.NewGuid() + ".tmp";
 
@@ -15,23 +16,21 @@ public class PackageService(ILogger<PackageService> logger, IStorageService stor
 
         try
         {
-            string packageName;
+            Result<PackageIdentity, InvalidPackage> result;
 
             await using (var storedPackage = await storageService.GetObject(tempName, ct))
             {
                 if (storedPackage is null)
                     throw new FileNotFoundException("Temporary upload was not found.");
 
-                var (id, version) = PackageReader.ReadIdentity(storedPackage);
-                packageName = $"{id}-{version}";
+                result = PackageReader.ReadIdentity(storedPackage);
             }
 
-            await storageService.RenameObject(tempName, packageName + ".nupkg", ct);
-
-            lock (_packagesLock)
+            return result switch
             {
-                _packages.Add(packageName);
-            }
+                Success<PackageIdentity> success => await PublishStoredPackage(tempName, success.Value, ct),
+                Failure<InvalidPackage> failure => new Failure<PublishError>(failure.Error),
+            };
         }
         finally
         {
@@ -44,5 +43,26 @@ public class PackageService(ILogger<PackageService> logger, IStorageService stor
                 logger.LogWarning(ex, "Failed to remove temporary upload {TempName}", tempName);
             }
         }
+    }
+
+    private async Task<Result<PackageIdentity, PublishError>> PublishStoredPackage(
+        string temporaryObjectPath, PackageIdentity identity, CancellationToken ct)
+    {
+        var packageName = $"{identity.Id}-{identity.Version}";
+        try
+        {
+            await storageService.RenameObject(temporaryObjectPath, packageName + ".nupkg", ct);
+        }
+        catch (ObjectAlreadyExistsException)
+        {
+            return new Failure<PublishError>(new PackageAlreadyExists(identity.Id, identity.Version));
+        }
+
+        lock (_packagesLock)
+        {
+            _packages.Add(packageName);
+        }
+
+        return new Success<PackageIdentity>(identity);
     }
 }

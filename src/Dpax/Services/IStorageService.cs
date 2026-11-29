@@ -8,6 +8,10 @@ public interface IStorageService
     /// </summary>
     Task StoreObject(string filePath, Stream stream, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Renames an object without overwriting an existing destination.
+    /// </summary>
+    /// <exception cref="ObjectAlreadyExistsException">The destination already exists.</exception>
     Task RenameObject(string oldName, string newName, CancellationToken ct);
 
     Task DeleteObject(string objectPath);

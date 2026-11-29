@@ -52,9 +52,24 @@ public class FileSystemStorageService(
 
         Directory.CreateDirectory(Path.GetDirectoryName(newPath)!);
 
-        File.Move(oldPath, newPath, overwrite: false);
+        try
+        {
+            File.Move(oldPath, newPath, overwrite: false);
+        }
+        catch (IOException ex) when (IsAlreadyExistsError(ex))
+        {
+            throw new ObjectAlreadyExistsException(newName, ex);
+        }
 
         return Task.CompletedTask;
+    }
+
+    private static bool IsAlreadyExistsError(IOException exception)
+    {
+        // Use the actual OS error, rather than treating every failed move as a conflict.
+        return OperatingSystem.IsWindows()
+            ? (exception.HResult & 0xFFFF) is 80 or 183 // ERROR_FILE_EXISTS / ERROR_ALREADY_EXISTS
+            : exception.HResult == 17; // EEXIST on Unix
     }
 
     public async Task StoreObject(
