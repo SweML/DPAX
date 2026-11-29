@@ -11,7 +11,7 @@ public static class NuGetEndpoints
         group
             .MapGet("/search", NuGetHandlers.Search)
             .WithMetadata([
-                new NuGetResourceMetadata("SearchQueryService", "/search"),
+                new NuGetResourceMetadata("SearchQueryService", "/v3/search"),
                 new NuGetResourceMetadata("SearchQueryService/3.0.0-beta", "/v3/search"),
                 new NuGetResourceMetadata("SearchQueryService/3.0.0-rc", "/v3/search"),
                 new NuGetResourceMetadata("SearchQueryService/3.5.0", "/v3/search"),
