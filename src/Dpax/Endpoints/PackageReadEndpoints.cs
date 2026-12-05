@@ -7,19 +7,36 @@ namespace Dpax.Endpoints;
 
 internal static class PackageReadEndpoints
 {
-    internal const string RegistrationPath = "/v3/registration/";
+    private const string RegistrationRoute = "/registration";
+    internal const string RegistrationPath = "/v3" + RegistrationRoute + "/";
     private const string ContentPath = "/v3/flatcontainer/";
     private const string ReadmeTemplate = "/flatcontainer/{lower_id}/{lower_version}/readme";
     private static readonly string[] ReadMethods = [HttpMethods.Get, HttpMethods.Head];
 
     internal static void Map(RouteGroupBuilder group)
     {
-        var registration = group
-            .MapGroup("/registration")
-            .WithMetadata(new NuGetResourceMetadata("RegistrationsBaseUrl/3.6.0", RegistrationPath))
+        MapRegistration(
+                group,
+                RegistrationRoute,
+                includeSemVer2: true,
+                "RegistrationsBaseUrl/3.6.0"
+            )
             .WithResponseCompression();
-        registration.MapMethods("/{id}/index.json", ReadMethods, RegistrationIndex);
-        registration.MapMethods("/{id}/{version}.json", ReadMethods, RegistrationLeaf);
+        MapRegistration(
+                group,
+                "/registration-gz",
+                includeSemVer2: false,
+                "RegistrationsBaseUrl/3.4.0"
+            )
+            .WithResponseCompression();
+        MapRegistration(
+            group,
+            "/registration-legacy",
+            includeSemVer2: false,
+            "RegistrationsBaseUrl",
+            "RegistrationsBaseUrl/3.0.0-beta",
+            "RegistrationsBaseUrl/3.0.0-rc"
+        );
 
         var content = group
             .MapGroup("/flatcontainer")
@@ -31,6 +48,25 @@ internal static class PackageReadEndpoints
             .WithMetadata(
                 new NuGetResourceMetadata("ReadmeUriTemplate/6.13.0", "/v3" + ReadmeTemplate)
             );
+    }
+
+    private static RouteGroupBuilder MapRegistration(
+        RouteGroupBuilder group,
+        string route,
+        bool includeSemVer2,
+        params string[] resourceTypes
+    )
+    {
+        string path = "/v3" + route + "/";
+        var registration = group
+            .MapGroup(route)
+            .WithMetadata(new RegistrationHive(path, includeSemVer2));
+        foreach (string resourceType in resourceTypes)
+            registration.WithMetadata(new NuGetResourceMetadata(resourceType, path));
+
+        registration.MapMethods("/{id}/index.json", ReadMethods, RegistrationIndex);
+        registration.MapMethods("/{id}/{version}.json", ReadMethods, RegistrationLeaf);
+        return registration;
     }
 
     private static async Task<IResult> Readme(
@@ -60,10 +96,12 @@ internal static class PackageReadEndpoints
     )
     {
         var baseUrl = http.HostUrl();
+        var hive = http.GetEndpoint()!.Metadata.GetRequiredMetadata<RegistrationHive>();
         var index = await service.GetIndexAsync(
             id,
-            baseUrl + RegistrationPath,
+            baseUrl + hive.Path,
             baseUrl + ContentPath,
+            hive.IncludeSemVer2,
             ct
         );
         return index is null ? TypedResults.NotFound() : TypedResults.Ok(index);
@@ -81,10 +119,12 @@ internal static class PackageReadEndpoints
             return TypedResults.NotFound();
 
         var baseUrl = http.HostUrl();
+        var hive = http.GetEndpoint()!.Metadata.GetRequiredMetadata<RegistrationHive>();
         var leaf = await service.GetLeafAsync(
             valid.Value,
-            baseUrl + RegistrationPath,
+            baseUrl + hive.Path,
             baseUrl + ContentPath,
+            hive.IncludeSemVer2,
             ct
         );
         return leaf is null ? TypedResults.NotFound() : TypedResults.Ok(leaf);
@@ -139,4 +179,6 @@ internal static class PackageReadEndpoints
             ? TypedResults.NotFound()
             : TypedResults.File(stream, "application/octet-stream", fileName);
     }
+
+    private sealed record RegistrationHive(string Path, bool IncludeSemVer2);
 }
