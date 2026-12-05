@@ -51,6 +51,15 @@ public class ServiceIndexService(
             );
         }
 
+        if (!string.IsNullOrWhiteSpace(links.OwnerDetails))
+            resources.Add(
+                new IndexResourceDto
+                {
+                    Id = links.OwnerDetails.Trim(),
+                    Type = "OwnerDetailsUriTemplate/6.11.0",
+                }
+            );
+
         return resources;
     }
 }
