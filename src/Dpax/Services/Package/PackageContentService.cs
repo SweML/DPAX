@@ -41,6 +41,14 @@ public sealed class PackageContentService(
             );
     }
 
+    public async Task<byte[]?> GetReadmeAsync(PackageIdentity identity, CancellationToken ct)
+    {
+        await using var stream = await OpenPackageAsync(identity, countDownload: false, ct);
+        return stream is null
+            ? null
+            : await PackageReader.ReadReadmeAsync(stream, options.Value.MaxManifestBytes, ct);
+    }
+
     // The caller owns the returned stream.
     public async Task<Stream?> OpenPackageAsync(
         PackageIdentity identity,

@@ -1,6 +1,7 @@
 using Dpax.Extensions;
 using Dpax.Results;
 using Dpax.Services.Package;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Dpax.Endpoints;
 
@@ -8,6 +9,7 @@ internal static class PackageReadEndpoints
 {
     internal const string RegistrationPath = "/v3/registration/";
     private const string ContentPath = "/v3/flatcontainer/";
+    private const string ReadmeTemplate = "/flatcontainer/{lower_id}/{lower_version}/readme";
     private static readonly string[] ReadMethods = [HttpMethods.Get, HttpMethods.Head];
 
     internal static void Map(RouteGroupBuilder group)
@@ -24,6 +26,30 @@ internal static class PackageReadEndpoints
             .WithMetadata(new NuGetResourceMetadata("PackageBaseAddress/3.0.0", ContentPath));
         content.MapMethods("/{id}/index.json", ReadMethods, Versions);
         content.MapMethods("/{id}/{version}/{fileName}", ReadMethods, Download);
+        group
+            .MapMethods(ReadmeTemplate, ReadMethods, Readme)
+            .WithMetadata(
+                new NuGetResourceMetadata("ReadmeUriTemplate/6.13.0", "/v3" + ReadmeTemplate)
+            );
+    }
+
+    private static async Task<IResult> Readme(
+        [FromRoute(Name = "lower_id")] string id,
+        [FromRoute(Name = "lower_version")] string version,
+        HttpContext http,
+        PackageContentService service,
+        CancellationToken ct
+    )
+    {
+        if (PackageIdentityValidator.Validate(id, version) is not Success<PackageIdentity> valid)
+            return TypedResults.NotFound();
+
+        var readme = await service.GetReadmeAsync(valid.Value, ct);
+        if (readme is null)
+            return TypedResults.NotFound();
+
+        http.Response.Headers.XContentTypeOptions = "nosniff";
+        return TypedResults.Bytes(readme, "text/plain; charset=utf-8");
     }
 
     private static async Task<IResult> RegistrationIndex(
