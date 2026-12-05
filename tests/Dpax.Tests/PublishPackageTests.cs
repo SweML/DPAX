@@ -146,7 +146,7 @@ public sealed class PublishPackageTests : IDisposable
         using var published = await _client.PutAsync("/v3/package", body, Ct);
         Assert.Equal(HttpStatusCode.Created, published.StatusCode);
         const string listingPath = "/v3/package/EXAMPLE/1.0.0-beta.1";
-        const string searchPath = "/v3/search?q=example&prerelease=true";
+        const string searchPath = "/v3/search?q=example&prerelease=true&semVerLevel=2.0.0";
         const string autocompleteOptions = "&prerelease=true&semVerLevel=2.0.0";
         const string autocompleteIds = "/v3/autocomplete?q=example" + autocompleteOptions;
         const string autocompleteVersions = "/v3/autocomplete?id=example" + autocompleteOptions;

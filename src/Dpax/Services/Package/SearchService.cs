@@ -29,10 +29,11 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
         long startedAt = Stopwatch.GetTimestamp();
         int take = Math.Min(searchRequestDto.Take, MaxPageSize);
         var query = searchRequestDto.Q?.Trim().ToLowerInvariant();
-        var candidatePackages = MatchingPackages(
-            query,
-            EligibleVersions(searchRequestDto.Prerelease)
+        var eligibleVersions = EligibleVersions(
+            searchRequestDto.Prerelease,
+            searchRequestDto.SemVerLevel
         );
+        var candidatePackages = MatchingPackages(query, eligibleVersions);
 
         int totalHits = await candidatePackages.CountAsync(ct);
         var packages = await candidatePackages
@@ -43,10 +44,8 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
             {
                 package.DisplayId,
                 TotalDownloads = package.Versions.Sum(version => version.DownloadCount),
-                Versions = package
-                    .Versions.Where(version =>
-                        version.IsListed && (searchRequestDto.Prerelease || !version.IsPrerelease)
-                    )
+                Versions = eligibleVersions
+                    .Where(version => version.PackageId == package.Id)
                     .ToList(),
             })
             .ToListAsync(ct);
@@ -98,21 +97,7 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
         CancellationToken ct
     )
     {
-        var versions = EligibleVersions(request.Prerelease);
-        if (
-            !NuGetVersion.TryParse(request.SemVerLevel, out var level)
-            || level < new NuGetVersion(2, 0, 0)
-        )
-        {
-            // Metadata or dot-separated prerelease labels require SemVer 2.
-            versions = versions.Where(version =>
-                !version.Version.Contains("+")
-                && (
-                    !version.IsPrerelease
-                    || !version.Version.Substring(version.Version.IndexOf("-") + 1).Contains(".")
-                )
-            );
-        }
+        var versions = EligibleVersions(request.Prerelease, request.SemVerLevel);
 
         if (!string.IsNullOrWhiteSpace(request.Id))
         {
@@ -141,10 +126,24 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
         return new AutocompleteResponseDto(ids, total);
     }
 
-    private IQueryable<PackageVersion> EligibleVersions(bool prerelease) =>
-        dbContext
+    private IQueryable<PackageVersion> EligibleVersions(bool prerelease, string? semVerLevel)
+    {
+        var versions = dbContext
             .PackageVersions.AsNoTracking()
             .Where(version => version.IsListed && (prerelease || !version.IsPrerelease));
+
+        if (NuGetVersion.TryParse(semVerLevel, out var level) && level >= new NuGetVersion(2, 0, 0))
+            return versions;
+
+        // Metadata or dot-separated prerelease labels require SemVer 2.
+        return versions.Where(version =>
+            !version.Version.Contains("+")
+            && (
+                !version.IsPrerelease
+                || !version.Version.Substring(version.Version.IndexOf("-") + 1).Contains(".")
+            )
+        );
+    }
 
     private IQueryable<Persistence.Entities.Package> MatchingPackages(
         string? query,

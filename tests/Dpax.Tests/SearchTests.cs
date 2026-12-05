@@ -31,6 +31,27 @@ public sealed class SearchTests : IDisposable
     }
 
     [Theory]
+    [InlineData("", 1, "1.0.0")]
+    [InlineData("&semVerLevel=1.0.0", 1, "1.0.0")]
+    [InlineData("&semVerLevel=2.0.0", 2, "2.0.0+build")]
+    public async Task Search_SemVerLevelFiltersPackagesAndLatestVersion(
+        string options,
+        int hits,
+        string latest
+    )
+    {
+        await SeedAsync(
+            CreatePackage("Example.Mixed", ("1.0.0", true), ("2.0.0+build", true)),
+            CreatePackage("Example.Preview", ("3.0.0-beta.1", true))
+        );
+
+        var result = await SearchAsync("?q=example&prerelease=true" + options);
+        Assert.Equal(hits, result.TotalHits);
+        Assert.Equal(latest, result.Data[0].Version);
+        Assert.Equal($"Description {latest}", result.Data[0].Description);
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("?q=")]
     [InlineData("?q=%20%20")]
