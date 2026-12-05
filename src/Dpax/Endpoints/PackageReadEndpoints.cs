@@ -231,14 +231,26 @@ internal static class PackageReadEndpoints
         )
             return TypedResults.NotFound();
 
-        var stream = await service.OpenPackageAsync(
-            identity,
-            HttpMethods.IsGet(http.Request.Method),
-            ct
+        var package = await service.OpenPackageDownloadAsync(identity, ct);
+        if (package is null)
+            return TypedResults.NotFound();
+
+        if (HttpMethods.IsGet(http.Request.Method))
+        {
+            http.Response.OnStarting(() =>
+                http.Response.StatusCode == StatusCodes.Status200OK
+                    ? service.CountDownloadAsync(package.VersionId, ct)
+                    : Task.CompletedTask
+            );
+        }
+
+        return TypedResults.File(
+            package.Stream,
+            "application/octet-stream",
+            fileName,
+            lastModified: package.PublishedAt,
+            enableRangeProcessing: true
         );
-        return stream is null
-            ? TypedResults.NotFound()
-            : TypedResults.File(stream, "application/octet-stream", fileName);
     }
 
     private sealed record RegistrationHive(string Path, bool IncludeSemVer2);
