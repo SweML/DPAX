@@ -20,6 +20,9 @@ public static class NuGetHandlers
         ServiceIndexService serviceIndexService
     )
     {
+        if (HttpMethods.IsHead(httpContext.Request.Method))
+            return httpContext.JsonHead();
+
         var hostUrl = httpContext.HostUrl();
 
         var resources = serviceIndexService.IndexResources(hostUrl, httpContext.Request.IsHttps);
@@ -41,10 +44,7 @@ public static class NuGetHandlers
         }
 
         if (HttpMethods.IsHead(http.Request.Method))
-        {
-            http.Response.ContentType = "application/json; charset=utf-8";
-            return TypedResults.Ok();
-        }
+            return http.JsonHead();
 
         var searchResponse = await searchService.SearchPackagesAsync(
             searchRequestDto,
@@ -57,6 +57,7 @@ public static class NuGetHandlers
 
     internal static async Task<IResult> Autocomplete(
         [AsParameters] AutocompleteRequestDto request,
+        HttpContext http,
         SearchService searchService,
         CancellationToken ct
     )
@@ -65,6 +66,9 @@ public static class NuGetHandlers
         {
             return TypedResults.BadRequest("Skip must be non-negative and take must be positive.");
         }
+
+        if (HttpMethods.IsHead(http.Request.Method))
+            return http.JsonHead();
 
         return TypedResults.Ok(await searchService.AutocompleteAsync(request, ct));
     }
