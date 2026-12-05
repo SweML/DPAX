@@ -35,20 +35,35 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
         );
         var candidatePackages = MatchingPackages(query, eligibleVersions);
 
-        int totalHits = await candidatePackages.CountAsync(ct);
-        var packages = await candidatePackages
-            .OrderBy(package => package.NormalizedId)
-            .Skip(searchRequestDto.Skip)
-            .Take(take)
-            .Select(package => new
-            {
-                package.DisplayId,
-                TotalDownloads = package.Versions.Sum(version => version.DownloadCount),
-                Versions = eligibleVersions
-                    .Where(version => version.PackageId == package.Id)
-                    .ToList(),
-            })
-            .ToListAsync(ct);
+        var ordered = candidatePackages.OrderBy(package => package.NormalizedId);
+        IQueryable<Persistence.Entities.Package> page;
+        int totalHits;
+        if (string.IsNullOrWhiteSpace(searchRequestDto.PackageType))
+        {
+            totalHits = await candidatePackages.CountAsync(ct);
+            page = ordered.Skip(searchRequestDto.Skip).Take(take);
+        }
+        else
+        {
+            var matches = await FindPackageTypePageAsync(
+                ordered,
+                eligibleVersions,
+                searchRequestDto.PackageType.Trim(),
+                searchRequestDto.Skip,
+                take,
+                ct
+            );
+            totalHits = matches.TotalHits;
+            page = ordered.Where(package => matches.Ids.Contains(package.Id));
+        }
+
+        var projection = page.Select(package => new
+        {
+            package.DisplayId,
+            TotalDownloads = package.Versions.Sum(version => version.DownloadCount),
+            Versions = eligibleVersions.Where(version => version.PackageId == package.Id).ToList(),
+        });
+        var packages = await projection.ToListAsync(ct);
 
         var data = packages
             .Select(package =>
@@ -65,6 +80,9 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
                     Description = latest.Description,
                     Title = latest.Title,
                     TotalDownloads = package.TotalDownloads,
+                    PackageTypes = (latest.PackageTypes ?? [])
+                        .Select(name => new PackageTypeDto { Name = name })
+                        .ToArray(),
                     Authors = latest.Authors.Split(
                         [',', ';'],
                         StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
@@ -90,6 +108,46 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
         );
 
         return new SearchResponseDto { TotalHits = totalHits, Data = data };
+    }
+
+    private static async Task<(int TotalHits, Guid[] Ids)> FindPackageTypePageAsync(
+        IQueryable<Persistence.Entities.Package> ordered,
+        IQueryable<PackageVersion> eligibleVersions,
+        string packageType,
+        int skip,
+        int take,
+        CancellationToken ct
+    )
+    {
+        int totalHits = 0;
+        var ids = new List<Guid>(take);
+        var candidates = ordered.Select(package => new
+        {
+            package.Id,
+            Versions = eligibleVersions
+                .Where(version => version.PackageId == package.Id)
+                .Select(version => new { version.NormalizedVersion, version.PackageTypes })
+                .ToList(),
+        });
+
+        // NuGet defines a package's type from its latest version after the other filters.
+        await foreach (var candidate in candidates.AsAsyncEnumerable().WithCancellation(ct))
+        {
+            var latest = candidate.Versions.MaxBy(
+                version => NuGetVersion.Parse(version.NormalizedVersion),
+                VersionComparer.VersionRelease
+            )!;
+            if (
+                latest.PackageTypes?.Contains(packageType, StringComparer.OrdinalIgnoreCase) != true
+            )
+                continue;
+
+            if (totalHits >= skip && ids.Count < take)
+                ids.Add(candidate.Id);
+            totalHits++;
+        }
+
+        return (totalHits, ids.ToArray());
     }
 
     public async Task<AutocompleteResponseDto> AutocompleteAsync(

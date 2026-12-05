@@ -15,6 +15,7 @@ public sealed class PackageVersion
     public string? Title { get; set; }
     public string? Tags { get; set; }
     public string? ProjectUrl { get; set; }
+    public string[]? PackageTypes { get; set; } = ["Dependency"];
 
     public bool IsListed { get; set; } = true;
     public DateTimeOffset PublishedAtUtc { get; set; } = DateTimeOffset.UtcNow;
