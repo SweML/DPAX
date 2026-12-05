@@ -189,6 +189,77 @@ public sealed class PublishPackageTests : IDisposable
     }
 
     [Fact]
+    public async Task Registration_AdvertisesLegacyHivesWithCorrectCompressionAndVersions()
+    {
+        string[] manifests =
+        [
+            Manifest("Example", "1.0.0"),
+            Manifest("Example", "2.0.0-beta.1+build"),
+            """
+                <package><metadata><id>Example</id><version>3.0.0</version>
+                  <dependencies><dependency id="Some.Library" version="[2.0.0-beta.1, 3.0.0)" /></dependencies>
+                </metadata></package>
+                """,
+        ];
+        foreach (string manifest in manifests)
+        {
+            using var body = CreateUpload(CreatePackage(manifest));
+            using var published = await _client.PutAsync("/v3/package", body, Ct);
+            Assert.Equal(HttpStatusCode.Created, published.StatusCode);
+        }
+
+        var index = await _client.GetFromJsonAsync<ServiceIndexDto>("/v3/index.json", Ct);
+        Assert.NotNull(index);
+        var legacy = Assert.Single(index.Resources, resource =>
+            resource.Type == "RegistrationsBaseUrl"
+        );
+        var compressed = Assert.Single(index.Resources, resource =>
+            resource.Type == "RegistrationsBaseUrl/3.4.0"
+        );
+        var modern = Assert.Single(index.Resources, resource =>
+            resource.Type == "RegistrationsBaseUrl/3.6.0"
+        );
+        Assert.Contains(index.Resources, resource =>
+            resource.Type == "RegistrationsBaseUrl/3.0.0-beta" && resource.Id == legacy.Id
+        );
+        Assert.Contains(index.Resources, resource =>
+            resource.Type == "RegistrationsBaseUrl/3.0.0-rc" && resource.Id == legacy.Id
+        );
+
+        foreach (var resource in new[] { legacy, compressed, modern })
+        {
+            using var request = new HttpRequestMessage(
+                HttpMethod.Get,
+                resource.Id + "example/index.json"
+            );
+            request.Headers.AcceptEncoding.ParseAdd("gzip");
+            using var response = await _client.SendAsync(request, Ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            await using var body = await response.Content.ReadAsStreamAsync(Ct);
+            using var gzip =
+                resource == legacy ? null : new GZipStream(body, CompressionMode.Decompress);
+            Assert.Equal(gzip is null ? [] : ["gzip"], response.Content.Headers.ContentEncoding);
+            var registration = await JsonSerializer.DeserializeAsync<RegistrationIndexDto>(
+                gzip ?? body,
+                JsonSerializerOptions.Web,
+                Ct
+            );
+            Assert.NotNull(registration);
+            var page = Assert.Single(registration.Items);
+            Assert.Equal("1.0.0", page.Lower);
+            Assert.Equal(resource == modern ? "3.0.0" : "1.0.0", page.Upper);
+            Assert.Equal(resource == modern ? 3 : 1, page.Items.Count);
+            Assert.Equal(resource.Id + "example/1.0.0.json", page.Items[0].Url);
+
+            using var hidden = await _client.GetAsync(resource.Id + "example/3.0.0.json", Ct);
+            Assert.Equal(
+                resource == modern ? HttpStatusCode.OK : HttpStatusCode.NotFound,
+                hidden.StatusCode
+            );
+        }
+    }
+
+    [Fact]
     public async Task PublishedPackage_CanBeDiscoveredAndDownloadedAfterUnlisting()
     {
         byte[] package = CreatePackage(Manifest("Example", "1.0.0-beta.1+build"));

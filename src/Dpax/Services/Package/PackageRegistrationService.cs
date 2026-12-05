@@ -18,6 +18,7 @@ public sealed class PackageRegistrationService(
         string id,
         string registrationBaseUrl,
         string contentBaseUrl,
+        bool includeSemVer2,
         CancellationToken ct
     )
     {
@@ -32,16 +33,33 @@ public sealed class PackageRegistrationService(
             )
             .ToArray();
         var leaves = new List<RegistrationLeafDto>(sorted.Length);
+        string? lower = null;
+        string? upper = null;
         foreach (var version in sorted)
         {
-            leaves.Add(await CreateLeafAsync(version, registrationBaseUrl, contentBaseUrl, ct));
+            var leaf = await CreateLeafAsync(
+                version,
+                registrationBaseUrl,
+                contentBaseUrl,
+                includeSemVer2,
+                ct
+            );
+            if (leaf is null)
+                continue;
+
+            leaves.Add(leaf);
+            lower ??= version.NormalizedVersion;
+            upper = version.NormalizedVersion;
         }
+
+        if (lower is null)
+            return null;
 
         var page = new RegistrationPageDto(
             registrationBaseUrl + id.ToLowerInvariant() + "/index.json#page",
-            sorted.Length,
-            sorted[0].NormalizedVersion,
-            sorted[^1].NormalizedVersion,
+            leaves.Count,
+            lower,
+            upper!,
             leaves
         );
         return new RegistrationIndexDto(1, [page]);
@@ -51,6 +69,7 @@ public sealed class PackageRegistrationService(
         PackageIdentity identity,
         string registrationBaseUrl,
         string contentBaseUrl,
+        bool includeSemVer2,
         CancellationToken ct
     )
     {
@@ -58,7 +77,7 @@ public sealed class PackageRegistrationService(
             .SingleOrDefaultAsync(version => version.NormalizedVersion == identity.Version, ct);
         return entry is null
             ? null
-            : await CreateLeafAsync(entry, registrationBaseUrl, contentBaseUrl, ct);
+            : await CreateLeafAsync(entry, registrationBaseUrl, contentBaseUrl, includeSemVer2, ct);
     }
 
     private IQueryable<PackageVersion> VersionsFor(string id)
@@ -70,13 +89,18 @@ public sealed class PackageRegistrationService(
             .Where(version => version.Package.NormalizedId == normalizedId);
     }
 
-    private async Task<RegistrationLeafDto> CreateLeafAsync(
+    private async Task<RegistrationLeafDto?> CreateLeafAsync(
         PackageVersion version,
         string registrationBaseUrl,
         string contentBaseUrl,
+        bool includeSemVer2,
         CancellationToken ct
     )
     {
+        var packageVersion = NuGetVersion.Parse(version.Version);
+        if (!includeSemVer2 && packageVersion.IsSemVer2)
+            return null;
+
         string id = version.Package.NormalizedId;
         string normalizedVersion = version.NormalizedVersion;
         string registration = $"{registrationBaseUrl}{id}/";
@@ -86,10 +110,16 @@ public sealed class PackageRegistrationService(
         var dependencies = stream is null
             ? []
             : PackageReader.ReadDependencyGroups(stream, options.Value.MaxManifestBytes);
+        if (
+            !includeSemVer2
+            && dependencies.SelectMany(group => group.Dependencies).Any(RequiresSemVer2)
+        )
+            return null;
+
         var catalogEntry = new CatalogEntryDto(
             leafUrl + "#catalogEntry",
             version.Package.DisplayId,
-            NuGetVersion.Parse(version.Version).ToFullString(),
+            packageVersion.ToFullString(),
             version.Authors,
             version.Description,
             version.Title,
@@ -108,4 +138,9 @@ public sealed class PackageRegistrationService(
             catalogEntry
         );
     }
+
+    private static bool RequiresSemVer2(RegistrationDependencyDto dependency) =>
+        dependency.Range is { } value
+        && VersionRange.TryParse(value, out var range)
+        && (range.MinVersion?.IsSemVer2 == true || range.MaxVersion?.IsSemVer2 == true);
 }
