@@ -133,6 +133,39 @@ public static class NuGetHandlers
         };
     }
 
+    internal static Task<IResult> UnlistPackage(
+        string id,
+        string version,
+        PackageService packageService,
+        CancellationToken ct
+    ) => SetPackageListingAsync(id, version, listed: false, packageService, ct);
+
+    internal static Task<IResult> RelistPackage(
+        string id,
+        string version,
+        PackageService packageService,
+        CancellationToken ct
+    ) => SetPackageListingAsync(id, version, listed: true, packageService, ct);
+
+    private static async Task<IResult> SetPackageListingAsync(
+        string id,
+        string version,
+        bool listed,
+        PackageService packageService,
+        CancellationToken ct
+    )
+    {
+        if (
+            PackageIdentityValidator.Validate(id, version) is not Success<PackageIdentity> valid
+            || !await packageService.SetListingAsync(valid.Value, listed, ct)
+        )
+        {
+            return TypedResults.NotFound();
+        }
+
+        return listed ? TypedResults.Ok() : TypedResults.NoContent();
+    }
+
     private static bool RequestHasMultiPartFormData(
         HttpRequest request,
         [NotNullWhen(true)] out MediaTypeHeaderValue? contentType

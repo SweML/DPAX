@@ -18,14 +18,30 @@ public static class NuGetEndpoints
                 new NuGetResourceMetadata("SearchQueryService/3.5.0", "/v3/search"),
             ]);
 
-        group
-            .MapPut("/package", NuGetHandlers.PublishPackage)
+        var publishing = group
+            .MapGroup("/package")
+            .WithMetadata(new NuGetResourceMetadata("PackagePublish/2.0.0", "/v3/package"))
+            .AddEndpointFilter<PackageWriteAuthorizationFilter>();
+
+        publishing
+            .MapPut("", NuGetHandlers.PublishPackage)
             .Produces(StatusCodes.Status201Created)
             .Produces<string>(StatusCodes.Status400BadRequest)
             .Produces<string>(StatusCodes.Status409Conflict)
             .Produces(StatusCodes.Status413PayloadTooLarge)
             .Produces(StatusCodes.Status415UnsupportedMediaType)
-            .WithMetadata(new NuGetResourceMetadata("PackagePublish/2.0.0", "/v3/package"));
+            .Produces(StatusCodes.Status401Unauthorized);
+
+        publishing
+            .MapDelete("/{id}/{version}", NuGetHandlers.UnlistPackage)
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status404NotFound);
+        publishing
+            .MapPost("/{id}/{version}", NuGetHandlers.RelistPackage)
+            .Produces(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status404NotFound);
 
         return group;
     }
