@@ -37,7 +37,7 @@ public class FileSystemStorageService(ILogger<FileSystemStorageService> logger, 
                 {
                     Mode = FileMode.Open,
                     Access = FileAccess.Read,
-                    Share = FileShare.Read,
+                    Share = FileShare.Read | FileShare.Delete,
                     Options = FileOptions.Asynchronous | FileOptions.SequentialScan,
                 }
             );
@@ -51,6 +51,20 @@ public class FileSystemStorageService(ILogger<FileSystemStorageService> logger, 
         {
             return Task.FromResult<Stream?>(null);
         }
+    }
+
+    public Task ReplaceObjectAsync(
+        string sourcePath,
+        string destinationPath,
+        CancellationToken cancellationToken = default
+    )
+    {
+        string oldPath = ResolvePath(sourcePath);
+        string newPath = ResolvePath(destinationPath);
+        cancellationToken.ThrowIfCancellationRequested();
+        Directory.CreateDirectory(Path.GetDirectoryName(newPath)!);
+        File.Move(oldPath, newPath, overwrite: true);
+        return Task.CompletedTask;
     }
 
     public Task RenameObjectAsync(

@@ -78,9 +78,20 @@ public class PackageService(
         return affected != 0;
     }
 
-    public async Task<Result<PackageIdentity, PublishError>> UploadPackageAsync(
+    public Task<Result<PackageIdentity, PublishError>> UploadPackageAsync(
         Stream packageStream,
         CancellationToken cancellationToken = default
+    ) => UploadAsync(packageStream, symbols: false, cancellationToken);
+
+    public Task<Result<PackageIdentity, PublishError>> UploadSymbolsAsync(
+        Stream packageStream,
+        CancellationToken cancellationToken
+    ) => UploadAsync(packageStream, symbols: true, cancellationToken);
+
+    private async Task<Result<PackageIdentity, PublishError>> UploadAsync(
+        Stream packageStream,
+        bool symbols,
+        CancellationToken cancellationToken
     )
     {
         var temporaryObjectPath = $"uploads/{Guid.NewGuid():N}.tmp";
@@ -118,11 +129,20 @@ public class PackageService(
                     throw new FileNotFoundException("Temporary upload was not found.");
 
                 packageSizeBytes = storedPackage.Length;
-                result = PackageReader.ReadMetadata(storedPackage, options.Value.MaxManifestBytes);
+                result = PackageReader.ReadMetadata(
+                    storedPackage,
+                    options.Value.MaxManifestBytes,
+                    symbols
+                );
             }
 
             return result switch
             {
+                Success<PackageMetadata> success when symbols => await PublishStoredSymbolsAsync(
+                    temporaryObjectPath,
+                    success.Value.Identity,
+                    cancellationToken
+                ),
                 Success<PackageMetadata> success => await PublishStoredPackageAsync(
                     temporaryObjectPath,
                     success.Value,
@@ -136,6 +156,30 @@ public class PackageService(
         {
             await TryDeleteObjectAsync(temporaryObjectPath);
         }
+    }
+
+    private async Task<Result<PackageIdentity, PublishError>> PublishStoredSymbolsAsync(
+        string temporaryObjectPath,
+        PackageIdentity identity,
+        CancellationToken ct
+    )
+    {
+        string normalizedId = identity.Id.ToLowerInvariant();
+        bool exists = await database.PackageVersions.AnyAsync(
+            version =>
+                version.Package.NormalizedId == normalizedId
+                && version.NormalizedVersion == identity.Version,
+            ct
+        );
+        if (!exists)
+            return new Failure<PublishError>(new PackageNotFound(identity.Id, identity.Version));
+
+        await storageService.ReplaceObjectAsync(
+            temporaryObjectPath,
+            identity.SymbolsStoragePath,
+            ct
+        );
+        return new Success<PackageIdentity>(identity);
     }
 
     private async Task<Result<PackageIdentity, PublishError>> PublishStoredPackageAsync(
