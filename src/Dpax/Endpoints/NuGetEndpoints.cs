@@ -8,7 +8,7 @@ public static class NuGetEndpoints
     {
         var group = endpoints.MapGroup("/v3");
 
-        group.MapGet("/index.json", NuGetHandlers.ServiceIndex);
+        group.MapMethods("/index.json", ["GET", "HEAD"], NuGetHandlers.ServiceIndex);
         PackageReadEndpoints.Map(group);
         CatalogEndpoints.Map(group);
         VulnerabilityEndpoints.Map(

@@ -104,7 +104,7 @@ internal static class PackageReadEndpoints
             hive.IncludeSemVer2,
             ct
         );
-        return index is null ? TypedResults.NotFound() : TypedResults.Ok(index);
+        return http.ReadJson(index);
     }
 
     private static async Task<IResult> RegistrationLeaf(
@@ -127,17 +127,18 @@ internal static class PackageReadEndpoints
             hive.IncludeSemVer2,
             ct
         );
-        return leaf is null ? TypedResults.NotFound() : TypedResults.Ok(leaf);
+        return http.ReadJson(leaf);
     }
 
     private static async Task<IResult> Versions(
         string id,
+        HttpContext http,
         PackageContentService service,
         CancellationToken ct
     )
     {
         var versions = await service.GetVersionsAsync(id, ct);
-        return versions is null ? TypedResults.NotFound() : TypedResults.Ok(versions);
+        return http.ReadJson(versions);
     }
 
     private static async Task<IResult> Download(
