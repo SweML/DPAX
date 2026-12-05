@@ -65,7 +65,12 @@ public sealed class PackageContentService(
     )
     {
         var version = await FindVersion(identity)
-            .Select(entry => new { entry.Id, entry.PublishedAtUtc })
+            .Select(entry => new
+            {
+                entry.Id,
+                entry.PublishedAtUtc,
+                entry.PackageSha512,
+            })
             .SingleOrDefaultAsync(ct);
         if (version is null)
             return null;
@@ -73,7 +78,12 @@ public sealed class PackageContentService(
         var stream = await storage.GetObjectAsync(identity.StoragePath, ct);
         return stream is null
             ? null
-            : new PackageDownload(version.Id, version.PublishedAtUtc, stream);
+            : new PackageDownload(
+                version.Id,
+                version.PublishedAtUtc,
+                version.PackageSha512,
+                stream
+            );
     }
 
     internal Task CountDownloadAsync(Guid versionId, CancellationToken ct) =>
@@ -108,6 +118,7 @@ public sealed class PackageContentService(
     internal sealed record PackageDownload(
         Guid VersionId,
         DateTimeOffset PublishedAt,
+        string? Sha512,
         Stream Stream
     );
 }

@@ -2,6 +2,7 @@ using Dpax.Extensions;
 using Dpax.Results;
 using Dpax.Services.Package;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Net.Http.Headers;
 
 namespace Dpax.Endpoints;
 
@@ -249,6 +250,9 @@ internal static class PackageReadEndpoints
             "application/octet-stream",
             fileName,
             lastModified: package.PublishedAt,
+            entityTag: package.Sha512 is null
+                ? null
+                : new EntityTagHeaderValue($"\"{package.Sha512}\""),
             enableRangeProcessing: true
         );
     }

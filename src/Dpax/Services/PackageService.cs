@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Dpax.Configuration;
 using Dpax.IO;
 using Dpax.Persistence;
@@ -145,6 +146,7 @@ public class PackageService(
         {
             Result<PackageMetadata, InvalidPackage> result;
             long packageSizeBytes;
+            string? packageSha512 = null;
 
             await using (
                 var storedPackage = await storageService.GetObjectAsync(
@@ -162,6 +164,13 @@ public class PackageService(
                     options.Value.MaxManifestBytes,
                     symbols
                 );
+                if (!symbols && result is Success<PackageMetadata>)
+                {
+                    storedPackage.Position = 0;
+                    packageSha512 = Convert.ToBase64String(
+                        await SHA512.HashDataAsync(storedPackage, cancellationToken)
+                    );
+                }
             }
 
             return result switch
@@ -175,6 +184,7 @@ public class PackageService(
                     temporaryObjectPath,
                     success.Value,
                     packageSizeBytes,
+                    packageSha512!,
                     cancellationToken
                 ),
                 Failure<InvalidPackage> failure => new Failure<PublishError>(failure.Error),
@@ -214,6 +224,7 @@ public class PackageService(
         string temporaryObjectPath,
         PackageMetadata metadata,
         long packageSizeBytes,
+        string packageSha512,
         CancellationToken cancellationToken
     )
     {
@@ -268,6 +279,7 @@ public class PackageService(
             AssetLinksIndexed = true,
             PackageTypes = metadata.PackageTypes,
             PackageSizeBytes = packageSizeBytes,
+            PackageSha512 = packageSha512,
         };
         database.PackageVersions.Add(version);
         await AppendCatalogEventAsync(version, version.PublishedAtUtc, cancellationToken);
