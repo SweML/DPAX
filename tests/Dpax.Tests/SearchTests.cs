@@ -301,6 +301,31 @@ public sealed class SearchTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    [Fact]
+    public async Task Autocomplete_AppliesPackageTypeToIdSuggestionsBeforePaging()
+    {
+        var first = CreatePackage("First.Tool", ("1.0.0", true));
+        first.Versions.Single().PackageTypes = ["DotnetTool"];
+        var second = CreatePackage("Second.Tool", ("1.0.0", true));
+        second.Versions.Single().PackageTypes = ["DotnetTool", "Custom"];
+        await SeedAsync(CreatePackage("Dependency", ("1.0.0", true)), first, second);
+
+        var result = await _client.GetFromJsonAsync<AutocompleteResponseDto>(
+            "/v3/autocomplete?packageType=dotnettool&skip=1&take=1",
+            Ct
+        );
+        Assert.NotNull(result);
+        Assert.Equal(2, result.TotalHits);
+        Assert.Equal("Second.Tool", Assert.Single(result.Data));
+
+        var versions = await _client.GetFromJsonAsync<AutocompleteResponseDto>(
+            "/v3/autocomplete?id=Dependency&packageType=dotnettool",
+            Ct
+        );
+        Assert.NotNull(versions);
+        Assert.Equal("1.0.0", Assert.Single(versions.Data));
+    }
+
     private async Task<SearchResponseDto> SearchAsync(string parameters)
     {
         using var response = await _client.GetAsync("/v3/search" + parameters, Ct);

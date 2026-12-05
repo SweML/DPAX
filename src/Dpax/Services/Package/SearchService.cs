@@ -36,27 +36,14 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
         );
         var candidatePackages = MatchingPackages(query, eligibleVersions);
 
-        var ordered = candidatePackages.OrderBy(package => package.NormalizedId);
-        IQueryable<Persistence.Entities.Package> page;
-        int totalHits;
-        if (string.IsNullOrWhiteSpace(searchRequestDto.PackageType))
-        {
-            totalHits = await candidatePackages.CountAsync(ct);
-            page = ordered.Skip(searchRequestDto.Skip).Take(take);
-        }
-        else
-        {
-            var matches = await FindPackageTypePageAsync(
-                ordered,
-                eligibleVersions,
-                searchRequestDto.PackageType.Trim(),
-                searchRequestDto.Skip,
-                take,
-                ct
-            );
-            totalHits = matches.TotalHits;
-            page = ordered.Where(package => matches.Ids.Contains(package.Id));
-        }
+        var (totalHits, page) = await PagePackagesAsync(
+            candidatePackages,
+            eligibleVersions,
+            searchRequestDto.PackageType,
+            searchRequestDto.Skip,
+            take,
+            ct
+        );
 
         var projection = page.Select(package => new
         {
@@ -125,15 +112,23 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
         return new SearchResponseDto { TotalHits = totalHits, Data = data };
     }
 
-    private static async Task<(int TotalHits, Guid[] Ids)> FindPackageTypePageAsync(
-        IQueryable<Persistence.Entities.Package> ordered,
+    private static async Task<(
+        int TotalHits,
+        IQueryable<Persistence.Entities.Package> Page
+    )> PagePackagesAsync(
+        IQueryable<Persistence.Entities.Package> packages,
         IQueryable<PackageVersion> eligibleVersions,
-        string packageType,
+        string? packageType,
         int skip,
         int take,
         CancellationToken ct
     )
     {
+        var ordered = packages.OrderBy(package => package.NormalizedId);
+        packageType = packageType?.Trim();
+        if (string.IsNullOrEmpty(packageType))
+            return (await packages.CountAsync(ct), ordered.Skip(skip).Take(take));
+
         int totalHits = 0;
         var ids = new List<Guid>(take);
         var candidates = ordered.Select(package => new
@@ -162,7 +157,8 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
             totalHits++;
         }
 
-        return (totalHits, ids.ToArray());
+        var pageIds = ids.ToArray();
+        return (totalHits, ordered.Where(package => pageIds.Contains(package.Id)));
     }
 
     public async Task<AutocompleteResponseDto> AutocompleteAsync(
@@ -189,14 +185,19 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
         }
 
         var packages = MatchingPackages(request.Q?.Trim().ToLowerInvariant(), versions);
-        int total = await packages.CountAsync(ct);
-        var ids = await packages
-            .OrderBy(package => package.NormalizedId)
-            .Skip(request.Skip)
-            .Take(Math.Min(request.Take, MaxPageSize))
-            .Select(package => package.DisplayId)
-            .ToListAsync(ct);
-        return new AutocompleteResponseDto(ids, total);
+        var (total, page) = await PagePackagesAsync(
+            packages,
+            versions,
+            request.PackageType,
+            request.Skip,
+            Math.Min(request.Take, MaxPageSize),
+            ct
+        );
+
+        return new AutocompleteResponseDto(
+            await page.Select(package => package.DisplayId).ToListAsync(ct),
+            total
+        );
     }
 
     private IQueryable<PackageVersion> EligibleVersions(bool prerelease, string? semVerLevel)

@@ -27,6 +27,7 @@ public static class NuGetEndpoints
                     "/v3/autocomplete"
                 ),
                 new NuGetResourceMetadata("SearchAutocompleteService/3.0.0-rc", "/v3/autocomplete"),
+                new NuGetResourceMetadata("SearchAutocompleteService/3.5.0", "/v3/autocomplete"),
             ]);
 
         var publishing = group
