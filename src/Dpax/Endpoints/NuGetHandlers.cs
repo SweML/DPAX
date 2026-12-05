@@ -69,7 +69,9 @@ public static class NuGetHandlers
 
         var limits = options.Value;
         if (boundary.Length > limits.MaxBoundaryLength)
-            return TypedResults.BadRequest($"Multipart boundary exceeds {limits.MaxBoundaryLength} characters.");
+            return TypedResults.BadRequest(
+                $"Multipart boundary exceeds {limits.MaxBoundaryLength} characters."
+            );
 
         if (request.ContentLength > limits.MaxRequestBytes)
             return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
@@ -89,7 +91,8 @@ public static class NuGetHandlers
         {
             return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
-        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        catch (BadHttpRequestException ex)
+            when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
         {
             return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
@@ -110,7 +113,8 @@ public static class NuGetHandlers
         {
             result = await packageService.UploadPackageAsync(packageStream, ct);
         }
-        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        catch (BadHttpRequestException ex)
+            when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
         {
             return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
@@ -126,7 +130,8 @@ public static class NuGetHandlers
             {
                 InvalidPackage invalid => TypedResults.BadRequest(invalid.Message),
                 PackageAlreadyExists duplicate => TypedResults.Conflict(
-                    $"Package '{duplicate.Id}' version '{duplicate.Version}' already exists."),
+                    $"Package '{duplicate.Id}' version '{duplicate.Version}' already exists."
+                ),
                 PackageTooLarge => TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge),
             },
         };

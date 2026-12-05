@@ -40,13 +40,29 @@ public static class PackageReader
         return XDocument.Load(xmlReader);
     }
 
-    public static Result<PackageIdentity, InvalidPackage> ReadIdentity(
+    public static Result<PackageMetadata, InvalidPackage> ReadMetadata(
         Stream packageStream, long maximumManifestBytes)
     {
         try
         {
-            var (id, version) = ReadRequiredIdentity(packageStream, maximumManifestBytes);
-            return PackageIdentityValidator.Validate(id, version);
+            var metadata = ReadRequiredMetadata(packageStream, maximumManifestBytes);
+            var id = metadata.Element(metadata.Name.Namespace + "id")!.Value.Trim();
+            var version = metadata.Element(metadata.Name.Namespace + "version")!.Value.Trim();
+
+            return PackageIdentityValidator.Validate(id, version) switch
+            {
+                Success<PackageIdentity> success => new Success<PackageMetadata>(new PackageMetadata(
+                    success.Value,
+                    version,
+                    Value("authors") ?? string.Empty,
+                    Value("description") ?? string.Empty,
+                    Value("title"),
+                    Value("tags"),
+                    Value("projectUrl"))),
+                Failure<InvalidPackage> failure => new Failure<InvalidPackage>(failure.Error),
+            };
+
+            string? Value(string name) => metadata.Element(metadata.Name.Namespace + name)?.Value.Trim();
         }
         catch (Exception ex) when (ex is InvalidDataException or XmlException or ReadLimitExceededException)
         {
@@ -54,7 +70,7 @@ public static class PackageReader
         }
     }
 
-    private static (string Id, string Version) ReadRequiredIdentity(Stream packageStream, long maximumManifestBytes)
+    private static XElement ReadRequiredMetadata(Stream packageStream, long maximumManifestBytes)
     {
         var manifest = ReadManifest(packageStream, maximumManifestBytes);
 
@@ -84,6 +100,6 @@ public static class PackageReader
         if (string.IsNullOrWhiteSpace(version))
             throw new InvalidDataException("Manifest is missing a package version.");
 
-        return (id, version);
+        return metadata;
     }
 }

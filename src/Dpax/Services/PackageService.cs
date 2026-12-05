@@ -1,25 +1,40 @@
 using Dpax.Configuration;
 using Dpax.IO;
+using Dpax.Persistence;
+using Dpax.Persistence.Entities;
 using Dpax.Results;
 using Dpax.Services.Package;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using NuGet.Versioning;
 
 namespace Dpax.Services;
 
 public class PackageService(
     ILogger<PackageService> logger,
     IStorageService storageService,
-    IOptions<PackageOptions> options)
+    IOptions<PackageOptions> options,
+    DpaxDbContext database
+)
 {
     public async Task<Result<PackageIdentity, PublishError>> UploadPackageAsync(
-        Stream packageStream, CancellationToken cancellationToken = default)
+        Stream packageStream,
+        CancellationToken cancellationToken = default
+    )
     {
         var temporaryObjectPath = $"uploads/{Guid.NewGuid():N}.tmp";
 
-        using var limitedPackage = new LimitedReadStream(packageStream, options.Value.MaxPackageBytes);
+        using var limitedPackage = new LimitedReadStream(
+            packageStream,
+            options.Value.MaxPackageBytes
+        );
         try
         {
-            await storageService.StoreObjectAsync(temporaryObjectPath, limitedPackage, cancellationToken);
+            await storageService.StoreObjectAsync(
+                temporaryObjectPath,
+                limitedPackage,
+                cancellationToken
+            );
         }
         catch (ReadLimitExceededException)
         {
@@ -28,47 +43,134 @@ public class PackageService(
 
         try
         {
-            Result<PackageIdentity, InvalidPackage> result;
+            Result<PackageMetadata, InvalidPackage> result;
+            long packageSizeBytes;
 
-            await using (var storedPackage = await storageService.GetObjectAsync(temporaryObjectPath, cancellationToken))
+            await using (
+                var storedPackage = await storageService.GetObjectAsync(
+                    temporaryObjectPath,
+                    cancellationToken
+                )
+            )
             {
                 if (storedPackage is null)
                     throw new FileNotFoundException("Temporary upload was not found.");
 
-                result = PackageReader.ReadIdentity(storedPackage, options.Value.MaxManifestBytes);
+                packageSizeBytes = storedPackage.Length;
+                result = PackageReader.ReadMetadata(storedPackage, options.Value.MaxManifestBytes);
             }
 
             return result switch
             {
-                Success<PackageIdentity> success => await PublishStoredPackageAsync(temporaryObjectPath, success.Value, cancellationToken),
+                Success<PackageMetadata> success => await PublishStoredPackageAsync(
+                    temporaryObjectPath,
+                    success.Value,
+                    packageSizeBytes,
+                    cancellationToken
+                ),
                 Failure<InvalidPackage> failure => new Failure<PublishError>(failure.Error),
             };
         }
         finally
         {
-            try
-            {
-                await storageService.DeleteObjectAsync(temporaryObjectPath, CancellationToken.None);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                logger.LogWarning(ex, "Failed to remove temporary upload {ObjectPath}", temporaryObjectPath);
-            }
+            await TryDeleteObjectAsync(temporaryObjectPath);
         }
     }
 
     private async Task<Result<PackageIdentity, PublishError>> PublishStoredPackageAsync(
-        string temporaryObjectPath, PackageIdentity identity, CancellationToken cancellationToken)
+        string temporaryObjectPath,
+        PackageMetadata metadata,
+        long packageSizeBytes,
+        CancellationToken cancellationToken
+    )
     {
+        var identity = metadata.Identity;
+        var normalizedId = identity.Id.ToLowerInvariant();
+
+        // SQLite's write transaction serializes publishers, including creation of the package ID.
+        // Start after receiving/validating the upload so a slow request does not hold a database lock.
+        await using var transaction = await database.Database.BeginTransactionAsync(
+            cancellationToken
+        );
+        var package = await database.Packages.SingleOrDefaultAsync(
+            package => package.NormalizedId == normalizedId,
+            cancellationToken
+        );
+        if (
+            package is not null
+            && await database.PackageVersions.AnyAsync(
+                version =>
+                    version.PackageId == package.Id
+                    && version.NormalizedVersion == identity.Version,
+                cancellationToken
+            )
+        )
+        {
+            return new Failure<PublishError>(
+                new PackageAlreadyExists(identity.Id, identity.Version)
+            );
+        }
+
+        package ??= new Persistence.Entities.Package
+        {
+            NormalizedId = normalizedId,
+            DisplayId = identity.Id,
+        };
+
+        database.PackageVersions.Add(
+            new PackageVersion
+            {
+                Package = package,
+                Version = metadata.Version,
+                NormalizedVersion = identity.Version,
+                IsPrerelease = NuGetVersion.Parse(identity.Version).IsPrerelease,
+                Authors = metadata.Authors,
+                Description = metadata.Description,
+                Title = metadata.Title,
+                Tags = metadata.Tags,
+                ProjectUrl = metadata.ProjectUrl,
+                PackageSizeBytes = packageSizeBytes,
+            }
+        );
+        await database.SaveChangesAsync(cancellationToken);
+
+        bool filePublished = false;
         try
         {
-            await storageService.RenameObjectAsync(temporaryObjectPath, identity.StoragePath, cancellationToken);
+            await storageService.RenameObjectAsync(
+                temporaryObjectPath,
+                identity.StoragePath,
+                cancellationToken
+            );
+            filePublished = true;
+            await transaction.CommitAsync(cancellationToken);
         }
         catch (ObjectAlreadyExistsException)
         {
-            return new Failure<PublishError>(new PackageAlreadyExists(identity.Id, identity.Version));
+            return new Failure<PublishError>(
+                new PackageAlreadyExists(identity.Id, identity.Version)
+            );
+        }
+        catch
+        {
+            // Keep the write lock until cleanup finishes so a retry cannot adopt this file.
+            if (filePublished)
+                await TryDeleteObjectAsync(identity.StoragePath);
+            throw;
         }
 
         return new Success<PackageIdentity>(identity);
+    }
+
+    private async Task TryDeleteObjectAsync(string objectPath)
+    {
+        try
+        {
+            await storageService.DeleteObjectAsync(objectPath, CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Failed to remove upload {ObjectPath}", objectPath);
+        }
     }
 }
