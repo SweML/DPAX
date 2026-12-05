@@ -48,7 +48,7 @@ public sealed class PublishPackageTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.Equal(package, await File.ReadAllBytesAsync(
-            Path.Combine(_directory.FullName, "Example-1.0.0.nupkg"), Ct));
+            Path.Combine(_directory.FullName, "packages/example/1.0.0/package.nupkg"), Ct));
         Assert.Single(StoredFiles);
     }
 
@@ -81,7 +81,7 @@ public sealed class PublishPackageTests : IDisposable
             Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Created);
             Assert.Equal(7, responses.Count(response => response.StatusCode == HttpStatusCode.Conflict));
             Assert.Equal(package, await File.ReadAllBytesAsync(
-                Path.Combine(_directory.FullName, "Example-1.0.0.nupkg"), Ct));
+                Path.Combine(_directory.FullName, "packages/example/1.0.0/package.nupkg"), Ct));
             Assert.Single(StoredFiles);
         }
         finally
@@ -173,6 +173,60 @@ public sealed class PublishPackageTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.Single(StoredFiles);
+    }
+
+    [Theory]
+    [InlineData("../escape", "1.0.0")]
+    [InlineData("Example/child", "1.0.0")]
+    [InlineData("Example\\child", "1.0.0")]
+    [InlineData(".Example", "1.0.0")]
+    [InlineData("Example..Child", "1.0.0")]
+    [InlineData("Example", "../escape")]
+    [InlineData("Example", "[1.0.0,2.0.0)")]
+    [InlineData("Example", "not-a-version")]
+    public async Task Publish_InvalidIdentity_ReturnsBadRequestAndCleansUp(string id, string version)
+    {
+        using var body = CreateUpload(CreatePackage(Manifest(id, version)));
+
+        using var response = await _client.PutAsync("/v3/package", body, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(StoredFiles);
+    }
+
+    [Theory]
+    [InlineData("1.0", "1.0.0+build.42", "1.0.0")]
+    [InlineData("1.0.0.0", "1.0.0", "1.0.0")]
+    [InlineData("1.0.0-BETA", "1.0.0-beta+build", "1.0.0-beta")]
+    public async Task Publish_EquivalentIdentities_UseOneCanonicalPath(
+        string firstVersion, string secondVersion, string normalizedVersion)
+    {
+        byte[] original = CreatePackage(Manifest("Example", firstVersion));
+        using var firstBody = CreateUpload(original);
+        using var secondBody = CreateUpload(CreatePackage(Manifest("EXAMPLE", secondVersion)));
+
+        using var firstResponse = await _client.PutAsync("/v3/package", firstBody, Ct);
+        using var secondResponse = await _client.PutAsync("/v3/package", secondBody, Ct);
+
+        Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, secondResponse.StatusCode);
+        Assert.Single(StoredFiles);
+        Assert.Equal(original, await File.ReadAllBytesAsync(
+            Path.Combine(_directory.FullName, $"packages/example/{normalizedVersion}/package.nupkg"), Ct));
+    }
+
+    [Fact]
+    public async Task Publish_DifferentIdentitiesWithSameOldFileName_StoreSeparatePackages()
+    {
+        using var firstBody = CreateUpload(CreatePackage(Manifest("A-1.0.0", "2.0.0")));
+        using var secondBody = CreateUpload(CreatePackage(Manifest("A", "1.0.0-2.0.0")));
+
+        using var firstResponse = await _client.PutAsync("/v3/package", firstBody, Ct);
+        using var secondResponse = await _client.PutAsync("/v3/package", secondBody, Ct);
+
+        Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, secondResponse.StatusCode);
+        Assert.Equal(2, StoredFiles.Length);
     }
 
     private static HttpClient CreateHttpsClient(WebApplicationFactory<Program> factory) =>

@@ -5,7 +5,7 @@ using Dpax.Results;
 
 namespace Dpax.Services.Package;
 
-public class PackageReader
+public static class PackageReader
 {
     public static XDocument ReadManifest(Stream packageStream)
     {
@@ -33,7 +33,8 @@ public class PackageReader
     {
         try
         {
-            return new Success<PackageIdentity>(ReadRequiredIdentity(packageStream));
+            var (id, version) = ReadRequiredIdentity(packageStream);
+            return PackageIdentityValidator.Validate(id, version);
         }
         catch (Exception ex) when (ex is InvalidDataException or XmlException)
         {
@@ -41,7 +42,7 @@ public class PackageReader
         }
     }
 
-    private static PackageIdentity ReadRequiredIdentity(Stream packageStream)
+    private static (string Id, string Version) ReadRequiredIdentity(Stream packageStream)
     {
         var manifest = ReadManifest(packageStream);
 
@@ -65,6 +66,6 @@ public class PackageReader
         if (string.IsNullOrWhiteSpace(version))
             throw new InvalidDataException("Manifest is missing a package version.");
 
-        return new PackageIdentity(id, version);
+        return (id, version);
     }
 }
