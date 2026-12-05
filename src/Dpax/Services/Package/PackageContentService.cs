@@ -28,10 +28,7 @@ public sealed class PackageContentService(
 
     public async Task<byte[]?> GetManifestAsync(PackageIdentity identity, CancellationToken ct)
     {
-        if (await FindVersionIdAsync(identity, ct) is null)
-            return null;
-
-        await using var stream = await storage.GetObjectAsync(identity.StoragePath, ct);
+        await using var stream = await OpenArchiveAsync(identity, identity.StoragePath, ct);
         return stream is null
             ? null
             : await PackageReader.ReadManifestBytesAsync(
@@ -47,7 +44,7 @@ public sealed class PackageContentService(
         CancellationToken ct
     )
     {
-        await using var stream = await OpenPackageAsync(identity, countDownload: false, ct);
+        await using var stream = await OpenArchiveAsync(identity, identity.StoragePath, ct);
         return stream is null
             ? null
             : await PackageReader.ReadEmbeddedFileAsync(
@@ -59,46 +56,43 @@ public sealed class PackageContentService(
     }
 
     // The caller owns the returned stream.
-    public async Task<Stream?> OpenSymbolsAsync(PackageIdentity identity, CancellationToken ct) =>
-        await FindVersionIdAsync(identity, ct) is null
-            ? null
-            : await storage.GetObjectAsync(identity.SymbolsStoragePath, ct);
+    public Task<Stream?> OpenSymbolsAsync(PackageIdentity identity, CancellationToken ct) =>
+        OpenArchiveAsync(identity, identity.SymbolsStoragePath, ct);
 
-    // The caller owns the returned stream.
-    public async Task<Stream?> OpenPackageAsync(
+    internal async Task<PackageDownload?> OpenPackageDownloadAsync(
         PackageIdentity identity,
-        bool countDownload,
         CancellationToken ct
     )
     {
-        var versionId = await FindVersionIdAsync(identity, ct);
-        if (versionId is null)
+        var version = await FindVersion(identity)
+            .Select(entry => new { entry.Id, entry.PublishedAtUtc })
+            .SingleOrDefaultAsync(ct);
+        if (version is null)
             return null;
 
         var stream = await storage.GetObjectAsync(identity.StoragePath, ct);
-        if (stream is null || !countDownload)
-            return stream;
-
-        try
-        {
-            await database
-                .PackageVersions.Where(entry => entry.Id == versionId.Value)
-                .ExecuteUpdateAsync(
-                    setters =>
-                        setters.SetProperty(
-                            entry => entry.DownloadCount,
-                            entry => entry.DownloadCount + 1
-                        ),
-                    ct
-                );
-            return stream;
-        }
-        catch
-        {
-            await stream.DisposeAsync();
-            throw;
-        }
+        return stream is null
+            ? null
+            : new PackageDownload(version.Id, version.PublishedAtUtc, stream);
     }
+
+    internal Task CountDownloadAsync(Guid versionId, CancellationToken ct) =>
+        database
+            .PackageVersions.Where(entry => entry.Id == versionId)
+            .ExecuteUpdateAsync(
+                setters =>
+                    setters.SetProperty(
+                        entry => entry.DownloadCount,
+                        entry => entry.DownloadCount + 1
+                    ),
+                ct
+            );
+
+    private async Task<Stream?> OpenArchiveAsync(
+        PackageIdentity identity,
+        string path,
+        CancellationToken ct
+    ) => await FindVersion(identity).AnyAsync(ct) ? await storage.GetObjectAsync(path, ct) : null;
 
     private IQueryable<PackageVersion> VersionsFor(string id)
     {
@@ -108,9 +102,12 @@ public sealed class PackageContentService(
             .Where(version => version.Package.NormalizedId == normalizedId);
     }
 
-    private Task<Guid?> FindVersionIdAsync(PackageIdentity identity, CancellationToken ct) =>
-        VersionsFor(identity.Id)
-            .Where(version => version.NormalizedVersion == identity.Version)
-            .Select(version => (Guid?)version.Id)
-            .SingleOrDefaultAsync(ct);
+    private IQueryable<PackageVersion> FindVersion(PackageIdentity identity) =>
+        VersionsFor(identity.Id).Where(version => version.NormalizedVersion == identity.Version);
+
+    internal sealed record PackageDownload(
+        Guid VersionId,
+        DateTimeOffset PublishedAt,
+        Stream Stream
+    );
 }
