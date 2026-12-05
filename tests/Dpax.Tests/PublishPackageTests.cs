@@ -4,7 +4,6 @@ using System.Text;
 using Dpax.Results;
 using Dpax.Services;
 using Dpax.Services.Package;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -19,6 +18,7 @@ public sealed class PublishPackageTests : IDisposable
     private readonly WebApplicationFactory<Program> _factory;
     private readonly HttpClient _client;
     private CancellationToken Ct => TestContext.Current.CancellationToken;
+    private FileInfo[] StoredFiles => _directory.GetFiles("*", SearchOption.AllDirectories);
 
     public PublishPackageTests()
     {
@@ -47,7 +47,7 @@ public sealed class PublishPackageTests : IDisposable
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.Equal(package, await File.ReadAllBytesAsync(
             Path.Combine(_directory.FullName, "Example-1.0.0.nupkg"), Ct));
-        Assert.Single(_directory.GetFiles());
+        Assert.Single(StoredFiles);
     }
 
     [Theory]
@@ -62,7 +62,7 @@ public sealed class PublishPackageTests : IDisposable
         using var response = await _client.PutAsync("/v3/package", body, Ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Empty(_directory.GetFiles());
+        Assert.Empty(StoredFiles);
     }
 
     [Fact]
@@ -80,7 +80,7 @@ public sealed class PublishPackageTests : IDisposable
             Assert.Equal(7, responses.Count(response => response.StatusCode == HttpStatusCode.Conflict));
             Assert.Equal(package, await File.ReadAllBytesAsync(
                 Path.Combine(_directory.FullName, "Example-1.0.0.nupkg"), Ct));
-            Assert.Single(_directory.GetFiles());
+            Assert.Single(StoredFiles);
         }
         finally
         {
@@ -106,7 +106,7 @@ public sealed class PublishPackageTests : IDisposable
         using var response = await _client.PutAsync("/v3/package", body, Ct);
 
         Assert.Equal(expected, response.StatusCode);
-        Assert.Empty(_directory.GetFiles());
+        Assert.Empty(StoredFiles);
     }
 
     [Fact]
@@ -116,10 +116,10 @@ public sealed class PublishPackageTests : IDisposable
         var service = CreateService(new RenameFailureStorage(_storage, failure));
         using var package = new MemoryStream(CreatePackage());
 
-        var actual = await Assert.ThrowsAsync<IOException>(() => service.UploadPackage(package, Ct));
+        var actual = await Assert.ThrowsAsync<IOException>(() => service.UploadPackageAsync(package, Ct));
 
         Assert.Same(failure, actual);
-        Assert.Empty(_directory.GetFiles());
+        Assert.Empty(StoredFiles);
     }
 
     [Fact]
@@ -131,10 +131,10 @@ public sealed class PublishPackageTests : IDisposable
         var service = CreateService(new RenameFailureStorage(_storage, failure));
         using var package = new MemoryStream(CreatePackage());
 
-        var actual = await Assert.ThrowsAsync<OperationCanceledException>(() => service.UploadPackage(package, Ct));
+        var actual = await Assert.ThrowsAsync<OperationCanceledException>(() => service.UploadPackageAsync(package, Ct));
 
         Assert.Same(failure, actual);
-        Assert.Empty(_directory.GetFiles());
+        Assert.Empty(StoredFiles);
     }
 
     [Fact]
@@ -144,7 +144,7 @@ public sealed class PublishPackageTests : IDisposable
             _storage, new IOException("Unused rename failure."), failCleanup: true));
         using var package = new MemoryStream(CreatePackage("<package>"));
 
-        var result = await service.UploadPackage(package, Ct);
+        var result = await service.UploadPackageAsync(package, Ct);
 
         var error = result switch
         {
@@ -153,6 +153,12 @@ public sealed class PublishPackageTests : IDisposable
         };
         Assert.True(error is InvalidPackage);
     }
+
+    private static HttpClient CreateHttpsClient(WebApplicationFactory<Program> factory) =>
+        factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+
+    private static string Manifest(string id, string version) =>
+        $"<package><metadata><id>{id}</id><version>{version}</version></metadata></package>";
 
     private static PackageService CreateService(IStorageService storage) =>
         new(NullLogger<PackageService>.Instance, storage);
@@ -195,17 +201,18 @@ public sealed class PublishPackageTests : IDisposable
     private sealed class RenameFailureStorage(
         IStorageService storage, Exception failure, bool failCleanup = false) : IStorageService
     {
-        public Task StoreObject(string path, Stream stream, CancellationToken cancellationToken = default) =>
-            storage.StoreObject(path, stream, cancellationToken);
+        public Task StoreObjectAsync(string path, Stream stream, CancellationToken cancellationToken = default) =>
+            storage.StoreObjectAsync(path, stream, cancellationToken);
 
-        public Task<Stream?> GetObject(string path, CancellationToken cancellationToken = default) =>
-            storage.GetObject(path, cancellationToken);
+        public Task<Stream?> GetObjectAsync(string path, CancellationToken cancellationToken = default) =>
+            storage.GetObjectAsync(path, cancellationToken);
 
-        public Task RenameObject(string oldName, string newName, CancellationToken ct) =>
+        public Task RenameObjectAsync(string sourcePath, string destinationPath, CancellationToken cancellationToken = default) =>
             Task.FromException(failure);
 
-        public Task DeleteObject(string path) => failCleanup
+        public Task DeleteObjectAsync(string path, CancellationToken cancellationToken = default) => failCleanup
             ? Task.FromException(new IOException("Simulated cleanup failure."))
-            : storage.DeleteObject(path);
+            : storage.DeleteObjectAsync(path, cancellationToken);
     }
+
 }

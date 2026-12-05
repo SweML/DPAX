@@ -83,7 +83,7 @@ public static class NuGetHandlers
         Result<PackageIdentity, PublishError> result;
         try
         {
-            result = await packageService.UploadPackage(packageStream, ct);
+            result = await packageService.UploadPackageAsync(packageStream, ct);
         }
         catch (InvalidDataException)
         {

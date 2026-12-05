@@ -8,17 +8,17 @@ public class PackageService(ILogger<PackageService> logger, IStorageService stor
     private readonly HashSet<string> _packages = [];
     private readonly Lock _packagesLock = new();
 
-    public async Task<Result<PackageIdentity, PublishError>> UploadPackage(Stream file, CancellationToken ct)
+    public async Task<Result<PackageIdentity, PublishError>> UploadPackageAsync(Stream file, CancellationToken ct)
     {
         var tempName = Guid.NewGuid() + ".tmp";
 
-        await storageService.StoreObject(tempName, file, ct);
+        await storageService.StoreObjectAsync(tempName, file, ct);
 
         try
         {
             Result<PackageIdentity, InvalidPackage> result;
 
-            await using (var storedPackage = await storageService.GetObject(tempName, ct))
+            await using (var storedPackage = await storageService.GetObjectAsync(tempName, ct))
             {
                 if (storedPackage is null)
                     throw new FileNotFoundException("Temporary upload was not found.");
@@ -36,7 +36,7 @@ public class PackageService(ILogger<PackageService> logger, IStorageService stor
         {
             try
             {
-                await storageService.DeleteObject(tempName);
+                await storageService.DeleteObjectAsync(tempName);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -51,7 +51,7 @@ public class PackageService(ILogger<PackageService> logger, IStorageService stor
         var packageName = $"{identity.Id}-{identity.Version}";
         try
         {
-            await storageService.RenameObject(temporaryObjectPath, packageName + ".nupkg", ct);
+            await storageService.RenameObjectAsync(temporaryObjectPath, packageName + ".nupkg", ct);
         }
         catch (ObjectAlreadyExistsException)
         {

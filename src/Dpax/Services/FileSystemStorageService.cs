@@ -5,15 +5,24 @@ public class FileSystemStorageService(
     string? rootPath = null
 ) : IStorageService
 {
-    private readonly string _anchoredPath = Path.GetFullPath(rootPath ?? AppContext.BaseDirectory);
+    private readonly string _rootPath = Path.GetFullPath(rootPath ?? AppContext.BaseDirectory);
 
-    public Task DeleteObject(string objectPath)
+    public Task DeleteObjectAsync(string objectPath, CancellationToken cancellationToken = default)
     {
-        File.Delete(ResolvePath(objectPath));
+        string path = ResolvePath(objectPath);
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            File.Delete(path);
+        }
+        catch (DirectoryNotFoundException)
+        {
+            // Deleting a missing object is successful even when its parent is absent.
+        }
         return Task.CompletedTask;
     }
 
-    public Task<Stream?> GetObject(string objectPath, CancellationToken cancellationToken = default)
+    public Task<Stream?> GetObjectAsync(string objectPath, CancellationToken cancellationToken = default)
     {
         string path = ResolvePath(objectPath);
         cancellationToken.ThrowIfCancellationRequested();
@@ -43,12 +52,13 @@ public class FileSystemStorageService(
         }
     }
 
-    public Task RenameObject(string oldName, string newName, CancellationToken ct = default)
+    public Task RenameObjectAsync(
+        string sourcePath, string destinationPath, CancellationToken cancellationToken = default)
     {
-        string oldPath = ResolvePath(oldName);
-        string newPath = ResolvePath(newName);
+        string oldPath = ResolvePath(sourcePath);
+        string newPath = ResolvePath(destinationPath);
 
-        ct.ThrowIfCancellationRequested();
+        cancellationToken.ThrowIfCancellationRequested();
 
         Directory.CreateDirectory(Path.GetDirectoryName(newPath)!);
 
@@ -58,7 +68,7 @@ public class FileSystemStorageService(
         }
         catch (IOException ex) when (IsAlreadyExistsError(ex))
         {
-            throw new ObjectAlreadyExistsException(newName, ex);
+            throw new ObjectAlreadyExistsException(destinationPath, ex);
         }
 
         return Task.CompletedTask;
@@ -72,13 +82,13 @@ public class FileSystemStorageService(
             : exception.HResult == 17; // EEXIST on Unix
     }
 
-    public async Task StoreObject(
-        string filePath,
+    public async Task StoreObjectAsync(
+        string objectPath,
         Stream stream,
         CancellationToken cancellationToken = default
     )
     {
-        string path = ResolvePath(filePath);
+        string path = ResolvePath(objectPath);
         ArgumentNullException.ThrowIfNull(stream);
         if (!stream.CanRead)
         {
@@ -88,7 +98,7 @@ public class FileSystemStorageService(
 
         if (File.Exists(path))
         {
-            throw new IOException("An object already exists at the specified path.");
+            throw new ObjectAlreadyExistsException(objectPath);
         }
 
         string directory = Path.GetDirectoryName(path)!;
@@ -116,8 +126,15 @@ public class FileSystemStorageService(
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            // Reserves the path by creating a link.
-            File.CreateHardLink(path, temporaryPath);
+            // Publish the completed file without overwriting a competing writer.
+            try
+            {
+                File.CreateHardLink(path, temporaryPath);
+            }
+            catch (IOException ex) when (IsAlreadyExistsError(ex))
+            {
+                throw new ObjectAlreadyExistsException(objectPath, ex);
+            }
         }
         finally
         {
@@ -148,9 +165,9 @@ public class FileSystemStorageService(
             throw new ArgumentException("Object path must be relative.", nameof(filePath));
         }
 
-        string fullPath = Path.GetFullPath(filePath, _anchoredPath);
+        string fullPath = Path.GetFullPath(filePath, _rootPath);
 
-        string relativePath = Path.GetRelativePath(_anchoredPath, fullPath);
+        string relativePath = Path.GetRelativePath(_rootPath, fullPath);
 
         if (
             relativePath == "."
