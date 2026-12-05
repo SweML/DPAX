@@ -25,7 +25,7 @@ await using (var scope = app.Services.CreateAsyncScope())
     await database.Database.MigrateAsync();
     await scope
         .ServiceProvider.GetRequiredService<PackageService>()
-        .BackfillPackageTypesAsync(default);
+        .BackfillPackageMetadataAsync(default);
 }
 
 if (app.Environment.IsDevelopment())

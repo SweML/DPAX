@@ -9,6 +9,7 @@ public sealed class PackageVersion
     public required string Version { get; set; }
     public required string NormalizedVersion { get; set; }
     public bool IsPrerelease { get; set; }
+    public bool? RequiresSemVer2 { get; set; }
 
     public required string Authors { get; set; }
     public required string Description { get; set; }

@@ -218,12 +218,20 @@ public class SearchService(
         if (NuGetVersion.TryParse(semVerLevel, out var level) && level >= new NuGetVersion(2, 0, 0))
             return versions;
 
-        // Metadata or dot-separated prerelease labels require SemVer 2.
+        // Versions whose manifests cannot be backfilled still carry their own version string.
         return versions.Where(version =>
-            !version.Version.Contains("+")
+            version.RequiresSemVer2 != true
             && (
-                !version.IsPrerelease
-                || !version.Version.Substring(version.Version.IndexOf("-") + 1).Contains(".")
+                version.RequiresSemVer2 == false
+                || (
+                    !version.Version.Contains("+")
+                    && (
+                        !version.IsPrerelease
+                        || !version
+                            .Version.Substring(version.Version.IndexOf("-") + 1)
+                            .Contains(".")
+                    )
+                )
             )
         );
     }

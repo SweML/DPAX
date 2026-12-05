@@ -17,10 +17,12 @@ public class PackageService(
     DpaxDbContext database
 )
 {
-    public async Task BackfillPackageTypesAsync(CancellationToken ct)
+    public async Task BackfillPackageMetadataAsync(CancellationToken ct)
     {
         var legacyVersions = await database
-            .PackageVersions.Where(version => version.PackageTypes == null)
+            .PackageVersions.Where(version =>
+                version.PackageTypes == null || version.RequiresSemVer2 == null
+            )
             .Select(version => new
             {
                 version.Id,
@@ -40,7 +42,7 @@ public class PackageService(
             )
             {
                 logger.LogWarning(
-                    "Could not read package types from {PackageId} {Version}.",
+                    "Could not backfill metadata from {PackageId} {Version}.",
                     identity.Id,
                     identity.Version
                 );
@@ -48,12 +50,17 @@ public class PackageService(
             }
 
             var packageTypes = metadata.Value.PackageTypes;
+            bool requiresSemVer2 = metadata.Value.RequiresSemVer2;
             await database
                 .PackageVersions.Where(entry =>
-                    entry.Id == version.Id && entry.PackageTypes == null
+                    entry.Id == version.Id
+                    && (entry.PackageTypes == null || entry.RequiresSemVer2 == null)
                 )
                 .ExecuteUpdateAsync(
-                    setters => setters.SetProperty(entry => entry.PackageTypes, packageTypes),
+                    setters =>
+                        setters
+                            .SetProperty(entry => entry.PackageTypes, packageTypes)
+                            .SetProperty(entry => entry.RequiresSemVer2, requiresSemVer2),
                     ct
                 );
         }
@@ -238,6 +245,7 @@ public class PackageService(
             Version = metadata.Version,
             NormalizedVersion = identity.Version,
             IsPrerelease = NuGetVersion.Parse(identity.Version).IsPrerelease,
+            RequiresSemVer2 = metadata.RequiresSemVer2,
             Authors = metadata.Authors,
             Description = metadata.Description,
             Title = metadata.Title,
