@@ -20,8 +20,12 @@ namespace Dpax.Tests;
 
 public sealed class PublishPackageTests : IDisposable
 {
-    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("Dpax.Publish.Tests.");
-    private readonly DirectoryInfo _databaseDirectory = Directory.CreateTempSubdirectory("Dpax.Publish.Database.Tests.");
+    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory(
+        "Dpax.Publish.Tests."
+    );
+    private readonly DirectoryInfo _databaseDirectory = Directory.CreateTempSubdirectory(
+        "Dpax.Publish.Database.Tests."
+    );
     private readonly string _connectionString;
     private readonly DpaxDbContext _database;
     private readonly FileSystemStorageService _storage;
@@ -32,10 +36,13 @@ public sealed class PublishPackageTests : IDisposable
 
     public PublishPackageTests()
     {
-        _connectionString = $"Data Source={Path.Combine(_databaseDirectory.FullName, "dpax.db")};Pooling=False";
+        _connectionString =
+            $"Data Source={Path.Combine(_databaseDirectory.FullName, "dpax.db")};Pooling=False";
         _database = CreateDatabase();
         _storage = new FileSystemStorageService(
-            NullLogger<FileSystemStorageService>.Instance, _directory.FullName);
+            NullLogger<FileSystemStorageService>.Instance,
+            _directory.FullName
+        );
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseSetting("ConnectionStrings:Dpax", _connectionString);
@@ -45,10 +52,9 @@ public sealed class PublishPackageTests : IDisposable
                 services.AddSingleton<IStorageService>(_storage);
             });
         });
-        _client = _factory.CreateClient(new WebApplicationFactoryClientOptions
-        {
-            BaseAddress = new Uri("https://localhost"),
-        });
+        _client = _factory.CreateClient(
+            new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") }
+        );
     }
 
     [Fact]
@@ -60,10 +66,17 @@ public sealed class PublishPackageTests : IDisposable
         using var response = await _client.PutAsync("/v3/package", body, Ct);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        Assert.Equal(package, await File.ReadAllBytesAsync(
-            Path.Combine(_directory.FullName, "packages/example/1.0.0/package.nupkg"), Ct));
+        Assert.Equal(
+            package,
+            await File.ReadAllBytesAsync(
+                Path.Combine(_directory.FullName, "packages/example/1.0.0/package.nupkg"),
+                Ct
+            )
+        );
         Assert.Single(StoredFiles);
-        var storedVersion = await _database.PackageVersions.Include(version => version.Package).SingleAsync(Ct);
+        var storedVersion = await _database
+            .PackageVersions.Include(version => version.Package)
+            .SingleAsync(Ct);
         Assert.Equal("example", storedVersion.Package.NormalizedId);
         Assert.Equal("Example", storedVersion.Package.DisplayId);
         Assert.Equal("1.0.0", storedVersion.NormalizedVersion);
@@ -80,7 +93,9 @@ public sealed class PublishPackageTests : IDisposable
     [InlineData("<package><metadata><id>Example</id></metadata></package>", true)]
     public async Task Publish_InvalidPackage_ReturnsBadRequestAndCleansUp(string content, bool zip)
     {
-        using var body = CreateUpload(zip ? CreatePackage(content) : Encoding.UTF8.GetBytes(content));
+        using var body = CreateUpload(
+            zip ? CreatePackage(content) : Encoding.UTF8.GetBytes(content)
+        );
 
         using var response = await _client.PutAsync("/v3/package", body, Ct);
 
@@ -93,21 +108,35 @@ public sealed class PublishPackageTests : IDisposable
     [Fact]
     public async Task Publish_ConcurrentDuplicates_CreatesOnePackageAndReturnsConflictForTheRest()
     {
-        byte[][] packages = Enumerable.Range(0, 8)
-            .Select(index => CreatePackage(Manifest("Example", "1.0.0") + $"<!-- upload {index} -->"))
+        byte[][] packages = Enumerable
+            .Range(0, 8)
+            .Select(index =>
+                CreatePackage(Manifest("Example", "1.0.0") + $"<!-- upload {index} -->")
+            )
             .ToArray();
-        var responses = await Task.WhenAll(packages.Select(async package =>
-        {
-            using var body = CreateUpload(package);
-            return await _client.PutAsync("/v3/package", body, Ct);
-        }));
+        var responses = await Task.WhenAll(
+            packages.Select(async package =>
+            {
+                using var body = CreateUpload(package);
+                return await _client.PutAsync("/v3/package", body, Ct);
+            })
+        );
         try
         {
-            int winner = Assert.Single(Enumerable.Range(0, responses.Length),
-                index => responses[index].StatusCode == HttpStatusCode.Created);
-            Assert.Equal(7, responses.Count(response => response.StatusCode == HttpStatusCode.Conflict));
-            Assert.Equal(packages[winner], await File.ReadAllBytesAsync(
-                Path.Combine(_directory.FullName, "packages/example/1.0.0/package.nupkg"), Ct));
+            int winner = Assert.Single(Enumerable.Range(0, responses.Length), index =>
+                responses[index].StatusCode == HttpStatusCode.Created
+            );
+            Assert.Equal(
+                7,
+                responses.Count(response => response.StatusCode == HttpStatusCode.Conflict)
+            );
+            Assert.Equal(
+                packages[winner],
+                await File.ReadAllBytesAsync(
+                    Path.Combine(_directory.FullName, "packages/example/1.0.0/package.nupkg"),
+                    Ct
+                )
+            );
             Assert.Single(StoredFiles);
             Assert.Single(await _database.Packages.ToListAsync(Ct));
             Assert.Single(await _database.PackageVersions.ToListAsync(Ct));
@@ -124,11 +153,16 @@ public sealed class PublishPackageTests : IDisposable
     [InlineData("multipart/form-data", "anything", HttpStatusCode.BadRequest)]
     [InlineData("multipart/form-data; boundary=test", "--test--\r\n", HttpStatusCode.BadRequest)]
     [InlineData("multipart/form-data; boundary=test", "garbage", HttpStatusCode.BadRequest)]
-    [InlineData("multipart/form-data; boundary=test",
+    [InlineData(
+        "multipart/form-data; boundary=test",
         "--test\r\nContent-Disposition: form-data; name=package\r\n\r\ntruncated",
-        HttpStatusCode.BadRequest)]
+        HttpStatusCode.BadRequest
+    )]
     public async Task Publish_InvalidRequest_ReturnsClientErrorAndCleansUp(
-        string contentType, string content, HttpStatusCode expected)
+        string contentType,
+        string content,
+        HttpStatusCode expected
+    )
     {
         using var body = new ByteArrayContent(Encoding.UTF8.GetBytes(content));
         body.Headers.TryAddWithoutValidation("Content-Type", contentType);
@@ -146,7 +180,9 @@ public sealed class PublishPackageTests : IDisposable
         var service = CreateService(new RenameFailureStorage(_storage, failure));
         using var package = new MemoryStream(CreatePackage());
 
-        var actual = await Assert.ThrowsAsync<IOException>(() => service.UploadPackageAsync(package, Ct));
+        var actual = await Assert.ThrowsAsync<IOException>(() =>
+            service.UploadPackageAsync(package, Ct)
+        );
 
         Assert.Same(failure, actual);
         Assert.Empty(StoredFiles);
@@ -163,7 +199,9 @@ public sealed class PublishPackageTests : IDisposable
         var service = CreateService(new RenameFailureStorage(_storage, failure));
         using var package = new MemoryStream(CreatePackage());
 
-        var actual = await Assert.ThrowsAsync<OperationCanceledException>(() => service.UploadPackageAsync(package, Ct));
+        var actual = await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            service.UploadPackageAsync(package, Ct)
+        );
 
         Assert.Same(failure, actual);
         Assert.Empty(StoredFiles);
@@ -174,15 +212,22 @@ public sealed class PublishPackageTests : IDisposable
     [Fact]
     public async Task Upload_CleanupFailure_PreservesTheInvalidPackageResult()
     {
-        var service = CreateService(new RenameFailureStorage(
-            _storage, new IOException("Unused rename failure."), failCleanup: true));
+        var service = CreateService(
+            new RenameFailureStorage(
+                _storage,
+                new IOException("Unused rename failure."),
+                failCleanup: true
+            )
+        );
         using var package = new MemoryStream(CreatePackage("<package>"));
 
         var result = await service.UploadPackageAsync(package, Ct);
 
         var error = result switch
         {
-            Success<PackageIdentity> => throw new InvalidOperationException("Expected invalid package."),
+            Success<PackageIdentity> => throw new InvalidOperationException(
+                "Expected invalid package."
+            ),
             Failure<PublishError> failure => failure.Error,
         };
         Assert.True(error is InvalidPackage);
@@ -196,7 +241,9 @@ public sealed class PublishPackageTests : IDisposable
         var service = CreateService(_storage, database);
         using var package = new MemoryStream(CreatePackage());
 
-        var actual = await Assert.ThrowsAsync<IOException>(() => service.UploadPackageAsync(package, Ct));
+        var actual = await Assert.ThrowsAsync<IOException>(() =>
+            service.UploadPackageAsync(package, Ct)
+        );
 
         Assert.Same(failure, actual);
         Assert.Empty(StoredFiles);
@@ -240,27 +287,42 @@ public sealed class PublishPackageTests : IDisposable
     public async Task Publish_ConcurrentDifferentVersions_PersistsOnePackageAndIndependentMetadata()
     {
         string[] versions = ["1.0.0", "2.0-BETA+build.42"];
-        byte[][] packages = versions.Select((version, index) => CreatePackage($"""
-            <package><metadata>
-              <id>Example</id><version>{version}</version>
-              <authors>Author {index}</authors><description>Description {index}</description>
-              <title>Title {index}</title><tags>tag{index}</tags>
-              <projectUrl>https://example.com/{index}</projectUrl>
-            </metadata></package>
-            """)).ToArray();
-        var responses = await Task.WhenAll(packages.Select(async package =>
-        {
-            using var body = CreateUpload(package);
-            return await _client.PutAsync("/v3/package", body, Ct);
-        }));
+        byte[][] packages = versions
+            .Select(
+                (version, index) =>
+                    CreatePackage(
+                        $"""
+                        <package><metadata>
+                          <id>Example</id><version>{version}</version>
+                          <authors>Author {index}</authors><description>Description {index}</description>
+                          <title>Title {index}</title><tags>tag{index}</tags>
+                          <projectUrl>https://example.com/{index}</projectUrl>
+                        </metadata></package>
+                        """
+                    )
+            )
+            .ToArray();
+        var responses = await Task.WhenAll(
+            packages.Select(async package =>
+            {
+                using var body = CreateUpload(package);
+                return await _client.PutAsync("/v3/package", body, Ct);
+            })
+        );
         try
         {
-            Assert.All(responses, response => Assert.Equal(HttpStatusCode.Created, response.StatusCode));
-            var storedPackage = await _database.Packages.Include(package => package.Versions).SingleAsync(Ct);
+            Assert.All(responses, response =>
+                Assert.Equal(HttpStatusCode.Created, response.StatusCode)
+            );
+            var storedPackage = await _database
+                .Packages.Include(package => package.Versions)
+                .SingleAsync(Ct);
             Assert.Equal(2, storedPackage.Versions.Count);
             for (int index = 0; index < versions.Length; index++)
             {
-                var version = Assert.Single(storedPackage.Versions, version => version.Version == versions[index]);
+                var version = Assert.Single(storedPackage.Versions, version =>
+                    version.Version == versions[index]
+                );
                 Assert.Equal($"Author {index}", version.Authors);
                 Assert.Equal($"Description {index}", version.Description);
                 Assert.Equal($"Title {index}", version.Title);
@@ -289,7 +351,10 @@ public sealed class PublishPackageTests : IDisposable
     [InlineData("Example", "../escape")]
     [InlineData("Example", "[1.0.0,2.0.0)")]
     [InlineData("Example", "not-a-version")]
-    public async Task Publish_InvalidIdentity_ReturnsBadRequestAndCleansUp(string id, string version)
+    public async Task Publish_InvalidIdentity_ReturnsBadRequestAndCleansUp(
+        string id,
+        string version
+    )
     {
         using var body = CreateUpload(CreatePackage(Manifest(id, version)));
 
@@ -304,7 +369,10 @@ public sealed class PublishPackageTests : IDisposable
     [InlineData("1.0.0.0", "1.0.0", "1.0.0")]
     [InlineData("1.0.0-BETA", "1.0.0-beta+build", "1.0.0-beta")]
     public async Task Publish_EquivalentIdentities_UseOneCanonicalPath(
-        string firstVersion, string secondVersion, string normalizedVersion)
+        string firstVersion,
+        string secondVersion,
+        string normalizedVersion
+    )
     {
         byte[] original = CreatePackage(Manifest("Example", firstVersion));
         using var firstBody = CreateUpload(original);
@@ -316,8 +384,16 @@ public sealed class PublishPackageTests : IDisposable
         Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, secondResponse.StatusCode);
         Assert.Single(StoredFiles);
-        Assert.Equal(original, await File.ReadAllBytesAsync(
-            Path.Combine(_directory.FullName, $"packages/example/{normalizedVersion}/package.nupkg"), Ct));
+        Assert.Equal(
+            original,
+            await File.ReadAllBytesAsync(
+                Path.Combine(
+                    _directory.FullName,
+                    $"packages/example/{normalizedVersion}/package.nupkg"
+                ),
+                Ct
+            )
+        );
         var version = await _database.PackageVersions.SingleAsync(Ct);
         Assert.Equal(firstVersion, version.Version);
         Assert.Equal(normalizedVersion, version.NormalizedVersion);
@@ -343,17 +419,27 @@ public sealed class PublishPackageTests : IDisposable
     [InlineData(true, false)]
     [InlineData(true, true)]
     public async Task Publish_PackageSizeLimit_IsEnforcedWithAndWithoutContentLength(
-        bool unknownLength, bool oversized)
+        bool unknownLength,
+        bool oversized
+    )
     {
         byte[] package = CreatePackage();
-        using var factory = WithLimits(options => options.MaxPackageBytes = package.Length - (oversized ? 1 : 0));
+        using var factory = WithLimits(options =>
+            options.MaxPackageBytes = package.Length - (oversized ? 1 : 0)
+        );
         using var client = CreateHttpsClient(factory);
         using var body = new MultipartFormDataContent();
-        body.Add(unknownLength ? new UnknownLengthContent(package) : new ByteArrayContent(package), "package");
+        body.Add(
+            unknownLength ? new UnknownLengthContent(package) : new ByteArrayContent(package),
+            "package"
+        );
 
         using var response = await client.PutAsync("/v3/package", body, Ct);
 
-        Assert.Equal(oversized ? HttpStatusCode.RequestEntityTooLarge : HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(
+            oversized ? HttpStatusCode.RequestEntityTooLarge : HttpStatusCode.Created,
+            response.StatusCode
+        );
         if (oversized)
             Assert.Empty(StoredFiles);
         else
@@ -368,7 +454,9 @@ public sealed class PublishPackageTests : IDisposable
         using var factory = WithLimits(options => options.MaxPackageBytes = 1);
         using var client = CreateHttpsClient(factory);
         byte[] content = new byte[PackageOptions.MultipartOverheadBytes + 2];
-        using HttpContent body = unknownLength ? new UnknownLengthContent(content) : new ByteArrayContent(content);
+        using HttpContent body = unknownLength
+            ? new UnknownLengthContent(content)
+            : new ByteArrayContent(content);
         body.Headers.TryAddWithoutValidation("Content-Type", "multipart/form-data; boundary=test");
 
         using var response = await client.PutAsync("/v3/package", body, Ct);
@@ -384,13 +472,18 @@ public sealed class PublishPackageTests : IDisposable
     {
         string manifest = Manifest("Example", "1.0.0") + "<!--" + new string('x', 4096) + "-->";
         int manifestBytes = Encoding.UTF8.GetByteCount(manifest);
-        using var factory = WithLimits(options => options.MaxManifestBytes = manifestBytes - (oversized ? 1 : 0));
+        using var factory = WithLimits(options =>
+            options.MaxManifestBytes = manifestBytes - (oversized ? 1 : 0)
+        );
         using var client = CreateHttpsClient(factory);
         using var body = CreateUpload(CreatePackage(manifest));
 
         using var response = await client.PutAsync("/v3/package", body, Ct);
 
-        Assert.Equal(oversized ? HttpStatusCode.BadRequest : HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(
+            oversized ? HttpStatusCode.BadRequest : HttpStatusCode.Created,
+            response.StatusCode
+        );
         if (oversized)
             Assert.Empty(StoredFiles);
         else
@@ -398,8 +491,12 @@ public sealed class PublishPackageTests : IDisposable
     }
 
     [Theory]
-    [InlineData("<package><metadata><id>Example</id><id>Other</id><version>1.0.0</version></metadata></package>")]
-    [InlineData("<!DOCTYPE package [<!ENTITY id 'Example'>]><package><metadata><id>&id;</id><version>1.0.0</version></metadata></package>")]
+    [InlineData(
+        "<package><metadata><id>Example</id><id>Other</id><version>1.0.0</version></metadata></package>"
+    )]
+    [InlineData(
+        "<!DOCTYPE package [<!ENTITY id 'Example'>]><package><metadata><id>&id;</id><version>1.0.0</version></metadata></package>"
+    )]
     public async Task Publish_AmbiguousOrDtdManifest_ReturnsBadRequest(string manifest)
     {
         using var body = CreateUpload(CreatePackage(manifest));
@@ -432,10 +529,19 @@ public sealed class PublishPackageTests : IDisposable
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseSetting("ConnectionStrings:Dpax", _connectionString);
-            builder.ConfigureServices(services => services.AddOptions<StorageOptions>()
-                .Configure<IHostEnvironment>((options, environment) => options.RootPath = relative
-                    ? Path.GetRelativePath(environment.ContentRootPath, _directory.FullName)
-                    : _directory.FullName));
+            builder.ConfigureServices(services =>
+                services
+                    .AddOptions<StorageOptions>()
+                    .Configure<IHostEnvironment>(
+                        (options, environment) =>
+                            options.RootPath = relative
+                                ? Path.GetRelativePath(
+                                    environment.ContentRootPath,
+                                    _directory.FullName
+                                )
+                                : _directory.FullName
+                    )
+            );
         });
         using var client = CreateHttpsClient(factory);
         using var body = CreateUpload(CreatePackage());
@@ -447,21 +553,33 @@ public sealed class PublishPackageTests : IDisposable
     }
 
     private WebApplicationFactory<Program> WithLimits(Action<PackageOptions> configure) =>
-        _factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
-            services.PostConfigure(configure)));
+        _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services => services.PostConfigure(configure))
+        );
 
     private static HttpClient CreateHttpsClient(WebApplicationFactory<Program> factory) =>
-        factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        factory.CreateClient(
+            new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") }
+        );
 
     private static string Manifest(string id, string version) =>
         $"<package><metadata><id>{id}</id><version>{version}</version></metadata></package>";
 
     private PackageService CreateService(IStorageService storage, DpaxDbContext? database = null) =>
-        new(NullLogger<PackageService>.Instance, storage, Options.Create(new PackageOptions()), database ?? _database);
+        new(
+            NullLogger<PackageService>.Instance,
+            storage,
+            Options.Create(new PackageOptions()),
+            database ?? _database
+        );
 
     private DpaxDbContext CreateDatabase(params IInterceptor[] interceptors) =>
-        new(new DbContextOptionsBuilder<DpaxDbContext>().UseSqlite(_connectionString)
-            .AddInterceptors(interceptors).Options);
+        new(
+            new DbContextOptionsBuilder<DpaxDbContext>()
+                .UseSqlite(_connectionString)
+                .AddInterceptors(interceptors)
+                .Options
+        );
 
     private static MultipartFormDataContent CreateUpload(byte[] package)
     {
@@ -477,16 +595,19 @@ public sealed class PublishPackageTests : IDisposable
         using (var archive = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
         {
             using var writer = new StreamWriter(archive.CreateEntry("Example.nuspec").Open());
-            writer.Write(manifest ?? """
-                <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
-                  <metadata>
-                    <id>Example</id>
-                    <version>1.0.0</version>
-                    <authors>Dpax</authors>
-                    <description>Test package.</description>
-                  </metadata>
-                </package>
-                """);
+            writer.Write(
+                manifest
+                    ?? """
+                    <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+                      <metadata>
+                        <id>Example</id>
+                        <version>1.0.0</version>
+                        <authors>Dpax</authors>
+                        <description>Test package.</description>
+                      </metadata>
+                    </package>
+                    """
+            );
         }
         return package.ToArray();
     }
@@ -501,27 +622,42 @@ public sealed class PublishPackageTests : IDisposable
     }
 
     private sealed class RenameFailureStorage(
-        IStorageService storage, Exception failure, bool failCleanup = false) : IStorageService
+        IStorageService storage,
+        Exception failure,
+        bool failCleanup = false
+    ) : IStorageService
     {
-        public Task StoreObjectAsync(string path, Stream stream, CancellationToken cancellationToken = default) =>
-            storage.StoreObjectAsync(path, stream, cancellationToken);
+        public Task StoreObjectAsync(
+            string path,
+            Stream stream,
+            CancellationToken cancellationToken = default
+        ) => storage.StoreObjectAsync(path, stream, cancellationToken);
 
-        public Task<Stream?> GetObjectAsync(string path, CancellationToken cancellationToken = default) =>
-            storage.GetObjectAsync(path, cancellationToken);
+        public Task<Stream?> GetObjectAsync(
+            string path,
+            CancellationToken cancellationToken = default
+        ) => storage.GetObjectAsync(path, cancellationToken);
 
-        public Task RenameObjectAsync(string sourcePath, string destinationPath, CancellationToken cancellationToken = default) =>
-            Task.FromException(failure);
+        public Task RenameObjectAsync(
+            string sourcePath,
+            string destinationPath,
+            CancellationToken cancellationToken = default
+        ) => Task.FromException(failure);
 
-        public Task DeleteObjectAsync(string path, CancellationToken cancellationToken = default) => failCleanup
-            ? Task.FromException(new IOException("Simulated cleanup failure."))
-            : storage.DeleteObjectAsync(path, cancellationToken);
+        public Task DeleteObjectAsync(string path, CancellationToken cancellationToken = default) =>
+            failCleanup
+                ? Task.FromException(new IOException("Simulated cleanup failure."))
+                : storage.DeleteObjectAsync(path, cancellationToken);
     }
 
     private sealed class CommitFailureInterceptor(Exception failure) : DbTransactionInterceptor
     {
         public override ValueTask<InterceptionResult> TransactionCommittingAsync(
-            DbTransaction transaction, TransactionEventData eventData, InterceptionResult result,
-            CancellationToken cancellationToken = default) => throw failure;
+            DbTransaction transaction,
+            TransactionEventData eventData,
+            InterceptionResult result,
+            CancellationToken cancellationToken = default
+        ) => throw failure;
     }
 
     private sealed class UnknownLengthContent(byte[] content) : HttpContent

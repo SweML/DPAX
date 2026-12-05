@@ -1,0 +1,7 @@
+# Keep CSharpier scoped to C# source.
+*.csproj
+*.props
+*.targets
+*.slnx
+*.xml
+*.config

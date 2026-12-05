@@ -28,6 +28,12 @@ jobs:
       - name: Restore solution
         run: dotnet restore Dpax.slnx
 
+      - name: Restore CSharpier
+        run: dotnet tool restore
+
+      - name: Check C# formatting with CSharpier
+        run: dotnet csharpier check .
+
       - name: Check formatting and code style
         run: dotnet format Dpax.slnx --verify-no-changes --no-restore --severity warn
 

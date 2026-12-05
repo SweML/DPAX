@@ -36,8 +36,12 @@ public class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal("3.0.0", serviceIndex.Version);
         Assert.NotEmpty(serviceIndex.Resources);
         Assert.Contains(serviceIndex.Resources, resource =>
-            resource.Type == "SearchQueryService" && resource.Id.EndsWith("/v3/search", StringComparison.Ordinal));
+            resource.Type == "SearchQueryService"
+            && resource.Id.EndsWith("/v3/search", StringComparison.Ordinal)
+        );
         Assert.Contains(serviceIndex.Resources, resource =>
-            resource.Type == "PackagePublish/2.0.0" && resource.Id.EndsWith("/v3/package", StringComparison.Ordinal));
+            resource.Type == "PackagePublish/2.0.0"
+            && resource.Id.EndsWith("/v3/package", StringComparison.Ordinal)
+        );
     }
 }

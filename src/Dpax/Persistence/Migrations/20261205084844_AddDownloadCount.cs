@@ -15,14 +15,13 @@ public partial class _20261205084844_AddDownloadCount : Migration
             table: "PackageVersions",
             type: "INTEGER",
             nullable: false,
-            defaultValue: 0L);
+            defaultValue: 0L
+        );
     }
 
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.DropColumn(
-            name: "DownloadCount",
-            table: "PackageVersions");
+        migrationBuilder.DropColumn(name: "DownloadCount", table: "PackageVersions");
     }
 }

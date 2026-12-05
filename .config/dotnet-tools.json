@@ -2,6 +2,10 @@
   "version": 1,
   "isRoot": true,
   "tools": {
+    "csharpier": {
+      "version": "1.4.0",
+      "commands": ["csharpier"]
+    },
     "dotnet-ef": {
       "version": "11.0.0",
       "commands": [
