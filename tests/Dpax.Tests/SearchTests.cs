@@ -52,6 +52,31 @@ public sealed class SearchTests : IDisposable
     }
 
     [Fact]
+    public async Task Search_ListsEligibleVersionsWithRegistrationLinksAndDownloads()
+    {
+        var package = CreatePackage(
+            "Example",
+            ("1.10.0+build", true),
+            ("1.9.0", true),
+            ("2.0.0", false)
+        );
+        package.Versions.First().DownloadCount = 32;
+        await SeedAsync(package);
+
+        var result = Assert.Single((await SearchAsync("?semVerLevel=2.0.0")).Data);
+        const string registration = "https://localhost/v3/registration/example/";
+        Assert.Equal(registration + "index.json", result.Registration);
+        Assert.Equal(["1.9.0", "1.10.0+build"], result.Versions.Select(version => version.Version));
+        Assert.Equal(registration + "1.10.0.json", result.Versions[1].Id);
+        Assert.Equal(32L, result.Versions[1].Downloads);
+
+        using var request = new HttpRequestMessage(HttpMethod.Head, "/v3/search");
+        using var response = await _client.SendAsync(request, Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Empty(await response.Content.ReadAsByteArrayAsync(Ct));
+    }
+
+    [Fact]
     public async Task Search_PackageTypeUsesLatestEligibleVersionAndFiltersBeforePaging()
     {
         var mixed = CreatePackage(

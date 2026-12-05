@@ -12,6 +12,8 @@ public sealed record SearchResultDto
 
     public string? Registration { get; init; }
 
+    public string? ProjectUrl { get; init; }
+
     public IReadOnlyList<string> Authors { get; init; } = [];
 
     public IReadOnlyList<string> Tags { get; init; } = [];

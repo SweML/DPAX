@@ -10,7 +10,7 @@ public static class NuGetEndpoints
         PackageReadEndpoints.Map(group);
 
         group
-            .MapGet("/search", NuGetHandlers.Search)
+            .MapMethods("/search", ["GET", "HEAD"], NuGetHandlers.Search)
             .WithMetadata([
                 new NuGetResourceMetadata("SearchQueryService", "/v3/search"),
                 new NuGetResourceMetadata("SearchQueryService/3.0.0-beta", "/v3/search"),
