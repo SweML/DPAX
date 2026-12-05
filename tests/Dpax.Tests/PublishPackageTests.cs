@@ -71,17 +71,20 @@ public sealed class PublishPackageTests : IDisposable
     [Fact]
     public async Task Publish_ConcurrentDuplicates_CreatesOnePackageAndReturnsConflictForTheRest()
     {
-        byte[] package = CreatePackage();
-        var responses = await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ =>
+        byte[][] packages = Enumerable.Range(0, 8)
+            .Select(index => CreatePackage(Manifest("Example", "1.0.0") + $"<!-- upload {index} -->"))
+            .ToArray();
+        var responses = await Task.WhenAll(packages.Select(async package =>
         {
             using var body = CreateUpload(package);
             return await _client.PutAsync("/v3/package", body, Ct);
         }));
         try
         {
-            Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Created);
+            int winner = Assert.Single(Enumerable.Range(0, responses.Length),
+                index => responses[index].StatusCode == HttpStatusCode.Created);
             Assert.Equal(7, responses.Count(response => response.StatusCode == HttpStatusCode.Conflict));
-            Assert.Equal(package, await File.ReadAllBytesAsync(
+            Assert.Equal(packages[winner], await File.ReadAllBytesAsync(
                 Path.Combine(_directory.FullName, "packages/example/1.0.0/package.nupkg"), Ct));
             Assert.Single(StoredFiles);
         }

@@ -68,6 +68,48 @@ public sealed class FileSystemStorageServiceTests : IDisposable
         Assert.Empty(Directory.GetFiles(_storageRoot));
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(8)]
+    [InlineData(32)]
+    public async Task RenameObject_WithConcurrentWriters_PublishesExactlyOneAndPreservesLosingSources(int writerCount)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        byte[][] contents = Enumerable.Range(1, writerCount)
+            .Select(value => Enumerable.Repeat((byte)value, 1024).ToArray())
+            .ToArray();
+        string[] sources = Enumerable.Range(0, writerCount)
+            .Select(index => $"upload-{index}.tmp")
+            .ToArray();
+        for (int index = 0; index < writerCount; index++)
+            await File.WriteAllBytesAsync(Path.Combine(_storageRoot, sources[index]), contents[index], ct);
+
+        // Dedicated threads reach the barrier before racing, independently of thread-pool availability.
+        using var start = new Barrier(writerCount);
+        var attempts = Enumerable.Range(0, writerCount).Select(index => Task.Factory.StartNew(() =>
+        {
+            var storage = new FileSystemStorageService(NullLogger<FileSystemStorageService>.Instance, _storageRoot);
+            if (!start.SignalAndWait(TimeSpan.FromSeconds(30), ct))
+                throw new TimeoutException("Concurrent rename writers did not reach the barrier.");
+
+            return Record.Exception(() =>
+                storage.RenameObjectAsync(sources[index], "package.nupkg", ct).GetAwaiter().GetResult());
+        }, ct, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
+
+        var errors = await Task.WhenAll(attempts);
+
+        int winner = Assert.Single(Enumerable.Range(0, writerCount), index => errors[index] is null);
+        Assert.All(errors.Where(error => error is not null), error => Assert.IsType<ObjectAlreadyExistsException>(error));
+        Assert.Equal(contents[winner], await File.ReadAllBytesAsync(Path.Combine(_storageRoot, "package.nupkg"), ct));
+        Assert.False(File.Exists(Path.Combine(_storageRoot, sources[winner])));
+        for (int index = 0; index < writerCount; index++)
+        {
+            if (index != winner)
+                Assert.Equal(contents[index], await File.ReadAllBytesAsync(Path.Combine(_storageRoot, sources[index]), ct));
+        }
+        Assert.Equal(writerCount, Directory.GetFiles(_storageRoot).Length);
+    }
+
     [Fact]
     public async Task DeleteObject_WhenObjectOrParentIsMissing_Succeeds()
     {

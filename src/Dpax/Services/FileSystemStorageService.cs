@@ -64,12 +64,16 @@ public class FileSystemStorageService(
 
         try
         {
-            File.Move(oldPath, newPath, overwrite: false);
+            // File.Move's Unix existence check and rename can race and overwrite another writer.
+            // Creating a hard link claims the destination atomically without replacing it.
+            File.CreateHardLink(newPath, oldPath);
         }
         catch (IOException ex) when (IsAlreadyExistsError(ex))
         {
             throw new ObjectAlreadyExistsException(destinationPath, ex);
         }
+
+        File.Delete(oldPath);
 
         return Task.CompletedTask;
     }
