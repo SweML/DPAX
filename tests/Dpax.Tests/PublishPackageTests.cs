@@ -2,6 +2,8 @@ using System.Data.Common;
 using System.IO.Compression;
 using System.Net;
 using System.Text;
+using System.Text.Json;
+using System.Xml.Linq;
 using Dpax.Configuration;
 using Dpax.Persistence;
 using Dpax.Results;
@@ -55,6 +57,120 @@ public sealed class PublishPackageTests : IDisposable
         _client = _factory.CreateClient(
             new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") }
         );
+    }
+
+    [Fact]
+    public async Task PackageRead_CompressesOnlyRegistrationResponsesWhenRequested()
+    {
+        using var body = CreateUpload(CreatePackage());
+        using var published = await _client.PutAsync("/v3/package", body, Ct);
+        Assert.Equal(HttpStatusCode.Created, published.StatusCode);
+
+        using var registrationRequest = new HttpRequestMessage(
+            HttpMethod.Get,
+            "/v3/registration/example/index.json"
+        );
+        registrationRequest.Headers.AcceptEncoding.ParseAdd("gzip");
+        using var registration = await _client.SendAsync(registrationRequest, Ct);
+        Assert.Equal(HttpStatusCode.OK, registration.StatusCode);
+        Assert.Equal("gzip", Assert.Single(registration.Content.Headers.ContentEncoding));
+        using var gzip = new GZipStream(
+            await registration.Content.ReadAsStreamAsync(Ct),
+            CompressionMode.Decompress
+        );
+        using var index = await JsonDocument.ParseAsync(gzip, cancellationToken: Ct);
+        Assert.Equal(1, index.RootElement.GetProperty("count").GetInt32());
+
+        using var versionsRequest = new HttpRequestMessage(
+            HttpMethod.Get,
+            "/v3/flatcontainer/example/index.json"
+        );
+        versionsRequest.Headers.AcceptEncoding.ParseAdd("gzip");
+        using var versions = await _client.SendAsync(versionsRequest, Ct);
+        Assert.Equal(HttpStatusCode.OK, versions.StatusCode);
+        Assert.Empty(versions.Content.Headers.ContentEncoding);
+    }
+
+    [Fact]
+    public async Task PublishedPackage_CanBeDiscoveredAndDownloadedAfterUnlisting()
+    {
+        byte[] package = CreatePackage(Manifest("Example", "1.0.0-beta.1+build"));
+        using var body = CreateUpload(package);
+        using var published = await _client.PutAsync("/v3/package", body, Ct);
+        Assert.Equal(HttpStatusCode.Created, published.StatusCode);
+        await _database.PackageVersions.ExecuteUpdateAsync(
+            setters => setters.SetProperty(version => version.IsListed, false),
+            Ct
+        );
+
+        const string prefix = "/v3/flatcontainer/example";
+        const string versionPath = prefix + "/1.0.0-beta.1";
+        const string download = versionPath + "/example.1.0.0-beta.1.nupkg";
+
+        using var versions = JsonDocument.Parse(
+            await _client.GetStringAsync(prefix + "/index.json", Ct)
+        );
+        Assert.Equal("1.0.0-beta.1", versions.RootElement.GetProperty("versions")[0].GetString());
+
+        using var registration = JsonDocument.Parse(
+            await _client.GetStringAsync("/v3/registration/example/index.json", Ct)
+        );
+        var item = registration.RootElement.GetProperty("items")[0].GetProperty("items")[0];
+        using var leaf = JsonDocument.Parse(
+            await _client.GetStringAsync(item.GetProperty("@id").GetString(), Ct)
+        );
+        Assert.False(leaf.RootElement.GetProperty("listed").GetBoolean());
+        Assert.Equal(
+            "https://localhost" + download,
+            leaf.RootElement.GetProperty("packageContent").GetString()
+        );
+        Assert.Equal(
+            "1.0.0-beta.1+build",
+            item.GetProperty("catalogEntry").GetProperty("version").GetString()
+        );
+
+        using var headRequest = new HttpRequestMessage(HttpMethod.Head, download);
+        using var head = await _client.SendAsync(headRequest, Ct);
+        Assert.Equal(HttpStatusCode.OK, head.StatusCode);
+        Assert.Equal(package.LongLength, head.Content.Headers.ContentLength);
+        string manifest = await _client.GetStringAsync(versionPath + "/example.nuspec", Ct);
+        Assert.Equal(
+            "1.0.0-beta.1+build",
+            XDocument.Parse(manifest).Root?.Element("metadata")?.Element("version")?.Value
+        );
+        using var wrongFile = await _client.GetAsync(versionPath + "/wrong.nupkg", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, wrongFile.StatusCode);
+        Assert.Equal(
+            0,
+            await _database.PackageVersions.Select(version => version.DownloadCount).SingleAsync(Ct)
+        );
+
+        var downloads = await Task.WhenAll(
+            Enumerable
+                .Range(0, 4)
+                .Select(_ =>
+                    _client.GetByteArrayAsync(
+                        leaf.RootElement.GetProperty("packageContent").GetString(),
+                        Ct
+                    )
+                )
+        );
+        Assert.All(downloads, bytes => Assert.Equal(package, bytes));
+        Assert.Equal(
+            4,
+            await _database.PackageVersions.Select(version => version.DownloadCount).SingleAsync(Ct)
+        );
+    }
+
+    [Theory]
+    [InlineData("/v3/registration/missing/index.json")]
+    [InlineData("/v3/registration/missing/1.0.0.json")]
+    [InlineData("/v3/flatcontainer/missing/index.json")]
+    [InlineData("/v3/flatcontainer/missing/1.0.0/missing.1.0.0.nupkg")]
+    public async Task PackageRead_UnknownPackage_ReturnsNotFound(string path)
+    {
+        using var response = await _client.GetAsync(path, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]
