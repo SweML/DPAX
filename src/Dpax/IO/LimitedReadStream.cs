@@ -15,7 +15,8 @@ internal sealed class LimitedReadStream(Stream source, long maximumBytes) : Stre
         set => throw new NotSupportedException();
     }
 
-    public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+    public override int Read(byte[] buffer, int offset, int count) =>
+        Read(buffer.AsSpan(offset, count));
 
     public override int Read(Span<byte> buffer)
     {
@@ -25,16 +26,24 @@ internal sealed class LimitedReadStream(Stream source, long maximumBytes) : Stre
     }
 
     public override async ValueTask<int> ReadAsync(
-        Memory<byte> buffer, CancellationToken cancellationToken = default)
+        Memory<byte> buffer,
+        CancellationToken cancellationToken = default
+    )
     {
-        int read = await source.ReadAsync(buffer[..AllowedReadLength(buffer.Length)], cancellationToken);
+        int read = await source.ReadAsync(
+            buffer[..AllowedReadLength(buffer.Length)],
+            cancellationToken
+        );
         CountBytes(read);
         return read;
     }
 
     public override Task<int> ReadAsync(
-        byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
-        ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+        byte[] buffer,
+        int offset,
+        int count,
+        CancellationToken cancellationToken
+    ) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
 
     // Read at most one byte past the limit to distinguish an exact-sized input from an oversized one.
     private int AllowedReadLength(int requested) =>
@@ -48,7 +57,11 @@ internal sealed class LimitedReadStream(Stream source, long maximumBytes) : Stre
     }
 
     public override void Flush() => throw new NotSupportedException();
+
     public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
     public override void SetLength(long value) => throw new NotSupportedException();
-    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    public override void Write(byte[] buffer, int offset, int count) =>
+        throw new NotSupportedException();
 }

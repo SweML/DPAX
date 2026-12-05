@@ -7,13 +7,21 @@ public interface IStorageService
     /// An existing object is never overwritten.
     /// </summary>
     /// <exception cref="ObjectAlreadyExistsException">The destination already exists.</exception>
-    Task StoreObjectAsync(string objectPath, Stream stream, CancellationToken cancellationToken = default);
+    Task StoreObjectAsync(
+        string objectPath,
+        Stream stream,
+        CancellationToken cancellationToken = default
+    );
 
     /// <summary>
     /// Renames an object without overwriting an existing destination.
     /// </summary>
     /// <exception cref="ObjectAlreadyExistsException">The destination already exists.</exception>
-    Task RenameObjectAsync(string sourcePath, string destinationPath, CancellationToken cancellationToken = default);
+    Task RenameObjectAsync(
+        string sourcePath,
+        string destinationPath,
+        CancellationToken cancellationToken = default
+    );
 
     /// <summary>
     /// Deletes an object if it exists. Missing objects are ignored.

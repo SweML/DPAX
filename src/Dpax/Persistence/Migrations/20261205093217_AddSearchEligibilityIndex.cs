@@ -13,7 +13,8 @@ public partial class _20261205093217_AddSearchEligibilityIndex : Migration
         migrationBuilder.CreateIndex(
             name: "IX_PackageVersions_PackageId_IsListed_IsPrerelease",
             table: "PackageVersions",
-            columns: new[] { "PackageId", "IsListed", "IsPrerelease" });
+            columns: new[] { "PackageId", "IsListed", "IsPrerelease" }
+        );
     }
 
     /// <inheritdoc />
@@ -21,6 +22,7 @@ public partial class _20261205093217_AddSearchEligibilityIndex : Migration
     {
         migrationBuilder.DropIndex(
             name: "IX_PackageVersions_PackageId_IsListed_IsPrerelease",
-            table: "PackageVersions");
+            table: "PackageVersions"
+        );
     }
 }

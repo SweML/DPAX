@@ -26,22 +26,29 @@ public static class PackageReader
         }
 
         if (manifests[0].Length > maximumManifestBytes)
-            throw new InvalidDataException($"Manifest exceeds the limit of {maximumManifestBytes} bytes.");
+            throw new InvalidDataException(
+                $"Manifest exceeds the limit of {maximumManifestBytes} bytes."
+            );
 
         using var manifestStream = manifests[0].Open();
         using var limitedManifest = new LimitedReadStream(manifestStream, maximumManifestBytes);
-        using var xmlReader = XmlReader.Create(limitedManifest, new XmlReaderSettings
-        {
-            DtdProcessing = DtdProcessing.Prohibit,
-            XmlResolver = null,
-            MaxCharactersInDocument = maximumManifestBytes,
-        });
+        using var xmlReader = XmlReader.Create(
+            limitedManifest,
+            new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
+                MaxCharactersInDocument = maximumManifestBytes,
+            }
+        );
 
         return XDocument.Load(xmlReader);
     }
 
     public static Result<PackageMetadata, InvalidPackage> ReadMetadata(
-        Stream packageStream, long maximumManifestBytes)
+        Stream packageStream,
+        long maximumManifestBytes
+    )
     {
         try
         {
@@ -51,20 +58,25 @@ public static class PackageReader
 
             return PackageIdentityValidator.Validate(id, version) switch
             {
-                Success<PackageIdentity> success => new Success<PackageMetadata>(new PackageMetadata(
-                    success.Value,
-                    version,
-                    Value("authors") ?? string.Empty,
-                    Value("description") ?? string.Empty,
-                    Value("title"),
-                    Value("tags"),
-                    Value("projectUrl"))),
+                Success<PackageIdentity> success => new Success<PackageMetadata>(
+                    new PackageMetadata(
+                        success.Value,
+                        version,
+                        Value("authors") ?? string.Empty,
+                        Value("description") ?? string.Empty,
+                        Value("title"),
+                        Value("tags"),
+                        Value("projectUrl")
+                    )
+                ),
                 Failure<InvalidPackage> failure => new Failure<InvalidPackage>(failure.Error),
             };
 
-            string? Value(string name) => metadata.Element(metadata.Name.Namespace + name)?.Value.Trim();
+            string? Value(string name) =>
+                metadata.Element(metadata.Name.Namespace + name)?.Value.Trim();
         }
-        catch (Exception ex) when (ex is InvalidDataException or XmlException or ReadLimitExceededException)
+        catch (Exception ex)
+            when (ex is InvalidDataException or XmlException or ReadLimitExceededException)
         {
             return new Failure<InvalidPackage>(new InvalidPackage(ex.Message));
         }
@@ -89,7 +101,9 @@ public static class PackageReader
         var ids = metadata.Elements(ns + "id").Take(2).ToArray();
         var versions = metadata.Elements(ns + "version").Take(2).ToArray();
         if (ids.Length != 1 || versions.Length != 1)
-            throw new InvalidDataException("Manifest must contain exactly one package ID and version.");
+            throw new InvalidDataException(
+                "Manifest must contain exactly one package ID and version."
+            );
 
         var id = ids[0].Value.Trim();
         var version = versions[0].Value.Trim();

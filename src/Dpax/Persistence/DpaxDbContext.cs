@@ -29,7 +29,12 @@ public sealed class DpaxDbContext(DbContextOptions<DpaxDbContext> options) : DbC
             .HasIndex(version => new { version.PackageId, version.NormalizedVersion })
             .IsUnique();
         // Search can check version eligibility using only this index.
-        versions.HasIndex(version => new { version.PackageId, version.IsListed, version.IsPrerelease });
+        versions.HasIndex(version => new
+        {
+            version.PackageId,
+            version.IsListed,
+            version.IsPrerelease,
+        });
         versions
             .HasOne(version => version.Package)
             .WithMany(package => package.Versions)

@@ -18,39 +18,64 @@ internal static class LoadTestProgram
         var versionInfo = new ProcessStartInfo(k6Path) { RedirectStandardOutput = true };
         versionInfo.ArgumentList.Add("version");
         using var versionProcess = Process.Start(versionInfo)
-            ?? throw new InvalidOperationException("Install k6 or set DPAX_K6_PATH to its executable.");
+            ?? throw new InvalidOperationException(
+                "Install k6 or set DPAX_K6_PATH to its executable."
+            );
         string k6Version = (await versionProcess.StandardOutput.ReadToEndAsync()).Trim();
         await versionProcess.WaitForExitAsync();
         if (versionProcess.ExitCode != 0)
-            throw new InvalidOperationException("Unable to run k6. Install k6 or set DPAX_K6_PATH.");
+            throw new InvalidOperationException(
+                "Unable to run k6. Install k6 or set DPAX_K6_PATH."
+            );
         Console.WriteLine(k6Version);
         var repository = new DirectoryInfo(AppContext.BaseDirectory);
-        while (repository is not null && !File.Exists(Path.Combine(repository.FullName, "Dpax.slnx")))
+        while (
+            repository is not null && !File.Exists(Path.Combine(repository.FullName, "Dpax.slnx"))
+        )
             repository = repository.Parent;
         string repositoryRoot = repository?.FullName
-            ?? throw new InvalidOperationException("Run this project from a checkout containing Dpax.slnx.");
+            ?? throw new InvalidOperationException(
+                "Run this project from a checkout containing Dpax.slnx."
+            );
         int[] sizes = ReadNumbers("DPAX_LOAD_SIZES", "1000,10000,50000", 100);
         int[] users = ReadNumbers("DPAX_LOAD_USERS", "1,8,32", 1);
         int seconds = ReadNumbers("DPAX_LOAD_SECONDS", "20", 5).Single();
         int warmupSeconds = ReadNumbers("DPAX_LOAD_WARMUP_SECONDS", "5", 1).Single();
-        string reportRoot = Path.GetFullPath(Path.Combine(repositoryRoot, "artifacts", "search-load-tests",
-            DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")[..8]));
+        string reportRoot = Path.GetFullPath(
+            Path.Combine(
+                repositoryRoot,
+                "artifacts",
+                "search-load-tests",
+                DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")
+                    + "-"
+                    + Guid.NewGuid().ToString("N")[..8]
+            )
+        );
         Directory.CreateDirectory(reportRoot);
         string combinedReport = Path.Combine(reportRoot, "summary.csv");
-        await File.WriteAllTextAsync(combinedReport,
-            "packages,users,query,requests,failures,rps,mean_ms,p50_ms,p95_ms,p99_ms,max_ms" + Environment.NewLine);
+        await File.WriteAllTextAsync(
+            combinedReport,
+            "packages,users,query,requests,failures,rps,mean_ms,p50_ms,p95_ms,p99_ms,max_ms"
+                + Environment.NewLine
+        );
         Console.WriteLine($"Reports and isolated databases: {reportRoot}");
-        await File.WriteAllTextAsync(Path.Combine(reportRoot, "run.json"), JsonSerializer.Serialize(new
-        {
-            Sizes = sizes,
-            Users = users,
-            DurationSeconds = seconds,
-            WarmupSeconds = warmupSeconds,
-            Runtime = RuntimeInformation.FrameworkDescription,
-            OS = RuntimeInformation.OSDescription,
-            Environment.ProcessorCount,
-            K6Version = k6Version,
-        }, new JsonSerializerOptions { WriteIndented = true }));
+        await File.WriteAllTextAsync(
+            Path.Combine(reportRoot, "run.json"),
+            JsonSerializer.Serialize(
+                new
+                {
+                    Sizes = sizes,
+                    Users = users,
+                    DurationSeconds = seconds,
+                    WarmupSeconds = warmupSeconds,
+                    Runtime = RuntimeInformation.FrameworkDescription,
+                    OS = RuntimeInformation.OSDescription,
+                    Environment.ProcessorCount,
+                    K6Version = k6Version,
+                },
+                new JsonSerializerOptions { WriteIndented = true }
+            )
+        );
 
         bool failed = false;
         foreach (int size in sizes)
@@ -58,13 +83,16 @@ internal static class LoadTestProgram
             string datasetDirectory = Path.Combine(reportRoot, $"packages-{size}");
             Directory.CreateDirectory(datasetDirectory);
             string connectionString = $"Data Source={Path.Combine(datasetDirectory, "search.db")}";
-            await using var factory = new WebApplicationFactory<global::Program>()
-                .WithWebHostBuilder(builder =>
+            await using var factory =
+                new WebApplicationFactory<global::Program>().WithWebHostBuilder(builder =>
                 {
                     builder.UseEnvironment("Production");
                     builder.UseContentRoot(Path.Combine(repositoryRoot, "src", "Dpax"));
                     builder.UseSetting("ConnectionStrings:Dpax", connectionString);
-                    builder.UseSetting("Storage:RootPath", Path.Combine(datasetDirectory, "storage"));
+                    builder.UseSetting(
+                        "Storage:RootPath",
+                        Path.Combine(datasetDirectory, "storage")
+                    );
                     builder.ConfigureLogging(logging => logging.ClearProviders());
                 });
             factory.UseKestrel(0);
@@ -83,7 +111,12 @@ internal static class LoadTestProgram
             {
                 new SearchCase("browse", "?take=20", size, 20),
                 new SearchCase("selective", "?q=bench.package.000001&take=20", 1, 1),
-                new SearchCase("common_term", "?q=logging&take=20", (size + 9) / 10, Math.Min(20, (size + 9) / 10)),
+                new SearchCase(
+                    "common_term",
+                    "?q=logging&take=20",
+                    (size + 9) / 10,
+                    Math.Min(20, (size + 9) / 10)
+                ),
                 new SearchCase("no_match", "?q=missing-package&take=20", 0, 0),
                 new SearchCase("deep_page", $"?skip={size / 2}&take=20", size, 20),
                 new SearchCase("prerelease", "?prerelease=true&take=20", size, 20),
@@ -99,13 +132,20 @@ internal static class LoadTestProgram
             {
                 string reportDirectory = Path.Combine(datasetDirectory, $"users-{concurrency}");
                 Directory.CreateDirectory(reportDirectory);
-                Console.WriteLine($"Measuring {size:N0} packages with {concurrency} concurrent users...");
+                Console.WriteLine(
+                    $"Measuring {size:N0} packages with {concurrency} concurrent users..."
+                );
                 var startInfo = new ProcessStartInfo(k6Path) { WorkingDirectory = reportDirectory };
                 startInfo.ArgumentList.Add("run");
                 startInfo.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "search.js"));
                 startInfo.Environment["K6_NO_USAGE_REPORT"] = "true";
-                startInfo.Environment["DPAX_LOAD_BASE_URL"] = client.BaseAddress!.ToString().TrimEnd('/');
-                startInfo.Environment["DPAX_LOAD_CASES"] = JsonSerializer.Serialize(searches, JsonSerializerOptions.Web);
+                startInfo.Environment["DPAX_LOAD_BASE_URL"] = client
+                    .BaseAddress!.ToString()
+                    .TrimEnd('/');
+                startInfo.Environment["DPAX_LOAD_CASES"] = JsonSerializer.Serialize(
+                    searches,
+                    JsonSerializerOptions.Web
+                );
                 startInfo.Environment["DPAX_LOAD_USERS"] = concurrency.ToString();
                 startInfo.Environment["DPAX_LOAD_SECONDS"] = seconds.ToString();
                 startInfo.Environment["DPAX_LOAD_WARMUP_SECONDS"] = warmupSeconds.ToString();
@@ -117,8 +157,12 @@ internal static class LoadTestProgram
                 if (File.Exists(summaryPath))
                 {
                     var rows = await File.ReadAllLinesAsync(summaryPath);
-                    await File.AppendAllLinesAsync(combinedReport,
-                        rows.Skip(1).Where(row => row.Length > 0).Select(row => $"{size},{concurrency},{row}"));
+                    await File.AppendAllLinesAsync(
+                        combinedReport,
+                        rows.Skip(1)
+                            .Where(row => row.Length > 0)
+                            .Select(row => $"{size},{concurrency},{row}")
+                    );
                 }
                 else
                 {
@@ -138,17 +182,31 @@ internal static class LoadTestProgram
         byte[] content = await response.Content.ReadAsByteArrayAsync();
         response.EnsureSuccessStatusCode();
 
-        var result = JsonSerializer.Deserialize<SearchResponseDto>(content, JsonSerializerOptions.Web);
-        if (result is null || result.TotalHits != search.TotalHits || result.Data.Count != search.PageSize)
-            throw new InvalidOperationException($"Preflight failed for {search.Name}: unexpected totalHits or page size.");
+        var result = JsonSerializer.Deserialize<SearchResponseDto>(
+            content,
+            JsonSerializerOptions.Web
+        );
+        if (
+            result is null
+            || result.TotalHits != search.TotalHits
+            || result.Data.Count != search.PageSize
+        )
+            throw new InvalidOperationException(
+                $"Preflight failed for {search.Name}: unexpected totalHits or page size."
+            );
     }
 
     private static int[] ReadNumbers(string name, string fallback, int minimum)
     {
         var numbers = (Environment.GetEnvironmentVariable(name) ?? fallback)
-            .Split(',', StringSplitOptions.TrimEntries).Select(int.Parse).Distinct().ToArray();
+            .Split(',', StringSplitOptions.TrimEntries)
+            .Select(int.Parse)
+            .Distinct()
+            .ToArray();
         if (numbers.Length == 0 || numbers.Any(number => number < minimum))
-            throw new ArgumentException($"{name} must contain integers greater than or equal to {minimum}.");
+            throw new ArgumentException(
+                $"{name} must contain integers greater than or equal to {minimum}."
+            );
         return numbers;
     }
 

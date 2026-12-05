@@ -1,9 +1,7 @@
 namespace Dpax.Services;
 
-public class FileSystemStorageService(
-    ILogger<FileSystemStorageService> logger,
-    string rootPath
-) : IStorageService
+public class FileSystemStorageService(ILogger<FileSystemStorageService> logger, string rootPath)
+    : IStorageService
 {
     private readonly string _rootPath = Path.GetFullPath(rootPath);
 
@@ -22,7 +20,10 @@ public class FileSystemStorageService(
         return Task.CompletedTask;
     }
 
-    public Task<Stream?> GetObjectAsync(string objectPath, CancellationToken cancellationToken = default)
+    public Task<Stream?> GetObjectAsync(
+        string objectPath,
+        CancellationToken cancellationToken = default
+    )
     {
         string path = ResolvePath(objectPath);
         cancellationToken.ThrowIfCancellationRequested();
@@ -53,7 +54,10 @@ public class FileSystemStorageService(
     }
 
     public Task RenameObjectAsync(
-        string sourcePath, string destinationPath, CancellationToken cancellationToken = default)
+        string sourcePath,
+        string destinationPath,
+        CancellationToken cancellationToken = default
+    )
     {
         string oldPath = ResolvePath(sourcePath);
         string newPath = ResolvePath(destinationPath);
