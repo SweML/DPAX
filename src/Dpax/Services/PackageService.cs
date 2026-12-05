@@ -21,7 +21,9 @@ public class PackageService(
     {
         var legacyVersions = await database
             .PackageVersions.Where(version =>
-                version.PackageTypes == null || version.RequiresSemVer2 == null
+                version.PackageTypes == null
+                || version.RequiresSemVer2 == null
+                || !version.AssetLinksIndexed
             )
             .Select(version => new
             {
@@ -51,16 +53,25 @@ public class PackageService(
 
             var packageTypes = metadata.Value.PackageTypes;
             bool requiresSemVer2 = metadata.Value.RequiresSemVer2;
+            var assets = metadata.Value.Assets;
             await database
                 .PackageVersions.Where(entry =>
                     entry.Id == version.Id
-                    && (entry.PackageTypes == null || entry.RequiresSemVer2 == null)
+                    && (
+                        entry.PackageTypes == null
+                        || entry.RequiresSemVer2 == null
+                        || !entry.AssetLinksIndexed
+                    )
                 )
                 .ExecuteUpdateAsync(
                     setters =>
                         setters
                             .SetProperty(entry => entry.PackageTypes, packageTypes)
-                            .SetProperty(entry => entry.RequiresSemVer2, requiresSemVer2),
+                            .SetProperty(entry => entry.RequiresSemVer2, requiresSemVer2)
+                            .SetProperty(entry => entry.IconLink, assets.Icon)
+                            .SetProperty(entry => entry.LicenseLink, assets.License)
+                            .SetProperty(entry => entry.LicenseExpression, assets.LicenseExpression)
+                            .SetProperty(entry => entry.AssetLinksIndexed, true),
                     ct
                 );
         }
@@ -251,6 +262,10 @@ public class PackageService(
             Title = metadata.Title,
             Tags = metadata.Tags,
             ProjectUrl = metadata.ProjectUrl,
+            IconLink = metadata.Assets.Icon,
+            LicenseLink = metadata.Assets.License,
+            LicenseExpression = metadata.Assets.LicenseExpression,
+            AssetLinksIndexed = true,
             PackageTypes = metadata.PackageTypes,
             PackageSizeBytes = packageSizeBytes,
         };

@@ -9,7 +9,7 @@ internal static class PackageReadEndpoints
 {
     private const string RegistrationRoute = "/registration";
     internal const string RegistrationPath = "/v3" + RegistrationRoute + "/";
-    private const string ContentPath = "/v3/flatcontainer/";
+    internal const string ContentPath = "/v3/flatcontainer/";
     private const string ReadmeTemplate = "/flatcontainer/{lower_id}/{lower_version}/readme";
     private static readonly string[] ReadMethods = [HttpMethods.Get, HttpMethods.Head];
 
@@ -80,7 +80,7 @@ internal static class PackageReadEndpoints
         if (PackageIdentityValidator.Validate(id, version) is not Success<PackageIdentity> valid)
             return TypedResults.NotFound();
 
-        var readme = await service.GetReadmeAsync(valid.Value, ct);
+        var readme = await service.GetEmbeddedFileAsync(valid.Value, "readme", ct);
         if (readme is null)
             return TypedResults.NotFound();
 
@@ -155,6 +155,23 @@ internal static class PackageReadEndpoints
 
         var identity = valid.Value;
         var normalizedId = identity.Id.ToLowerInvariant();
+        if (fileName is "icon" or "license")
+        {
+            var bytes = await service.GetEmbeddedFileAsync(identity, fileName, ct);
+            if (bytes is null)
+                return TypedResults.NotFound();
+
+            var contentType =
+                fileName == "icon"
+                    ? PackageAssetLinks.IconContentType(bytes)
+                    : "text/plain; charset=utf-8";
+            if (contentType is null)
+                return TypedResults.NotFound();
+
+            http.Response.Headers.XContentTypeOptions = "nosniff";
+            return TypedResults.Bytes(bytes, contentType);
+        }
+
         if (fileName.Equals(normalizedId + ".nuspec", StringComparison.OrdinalIgnoreCase))
         {
             var manifest = await service.GetManifestAsync(identity, ct);

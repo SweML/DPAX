@@ -85,6 +85,71 @@ public sealed class PublishPackageTests : IDisposable
     }
 
     [Fact]
+    public async Task PackageAssets_AreLinkedFromSearchAndRegistrationAndServedSafely()
+    {
+        const string embedded = """
+            <package><metadata><id>Embedded</id><version>1.0.0</version>
+              <icon>images/icon.png</icon>
+              <license type="file">LICENSE.txt</license>
+            </metadata></package>
+            """;
+        const string expression = """
+            <package><metadata><id>Expression</id><version>1.0.0</version>
+              <license type="expression">MIT OR Apache-2.0</license>
+            </metadata></package>
+            """;
+        byte[] icon = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jC1sAAAAASUVORK5CYII="
+        );
+        byte[] license = Encoding.UTF8.GetBytes("Test license.");
+        using var embeddedUpload = CreateUpload(
+            CreatePackageWithFiles(embedded, ("images/icon.png", icon), ("LICENSE.txt", license))
+        );
+        using var embeddedPublish = await _client.PutAsync("/v3/package", embeddedUpload, Ct);
+        Assert.Equal(HttpStatusCode.Created, embeddedPublish.StatusCode);
+
+        using var expressionUpload = CreateUpload(CreatePackage(expression));
+        using var expressionPublish = await _client.PutAsync("/v3/package", expressionUpload, Ct);
+        Assert.Equal(HttpStatusCode.Created, expressionPublish.StatusCode);
+
+        var search = await _client.GetFromJsonAsync<SearchResponseDto>("/v3/search", Ct);
+        Assert.NotNull(search);
+        var embeddedResult = Assert.Single(search.Data, result => result.Id == "Embedded");
+        const string packageContent = "https://localhost/v3/flatcontainer/embedded/1.0.0/";
+        Assert.Equal(packageContent + "icon", embeddedResult.IconUrl);
+        Assert.Equal(packageContent + "license", embeddedResult.LicenseUrl);
+        using var iconResponse = await _client.GetAsync(embeddedResult.IconUrl, Ct);
+        Assert.Equal("image/png", iconResponse.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(icon, await iconResponse.Content.ReadAsByteArrayAsync(Ct));
+        using var licenseResponse = await _client.GetAsync(embeddedResult.LicenseUrl, Ct);
+        Assert.Equal("text/plain", licenseResponse.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(
+            "nosniff",
+            Assert.Single(licenseResponse.Headers.GetValues("X-Content-Type-Options"))
+        );
+        Assert.Equal(license, await licenseResponse.Content.ReadAsByteArrayAsync(Ct));
+
+        var expressionResult = Assert.Single(search.Data, result => result.Id == "Expression");
+        Assert.Equal(
+            "https://licenses.nuget.org/MIT%20OR%20Apache-2.0",
+            expressionResult.LicenseUrl
+        );
+        var leaf = await _client.GetFromJsonAsync<RegistrationLeafDto>(
+            expressionResult.Versions[0].Id,
+            Ct
+        );
+        Assert.NotNull(leaf);
+        Assert.Equal(expressionResult.LicenseUrl, leaf.CatalogEntry.LicenseUrl);
+        Assert.Equal("MIT OR Apache-2.0", leaf.CatalogEntry.LicenseExpression);
+
+        using var noEmbeddedLicense = await _client.GetAsync(
+            "/v3/flatcontainer/expression/1.0.0/license",
+            Ct
+        );
+        Assert.Equal(HttpStatusCode.NotFound, noEmbeddedLicense.StatusCode);
+    }
+
+    [Fact]
     public async Task NuGetJsonResources_HeadReturnsStatusAndHeadersWithoutBody()
     {
         using var upload = CreateUpload(CreatePackage());
@@ -1180,6 +1245,15 @@ public sealed class PublishPackageTests : IDisposable
     private static byte[] CreatePackage(
         string? manifest = null,
         params (string Path, string Content)[] entries
+    ) =>
+        CreatePackageWithFiles(
+            manifest,
+            entries.Select(entry => (entry.Path, Encoding.UTF8.GetBytes(entry.Content))).ToArray()
+        );
+
+    private static byte[] CreatePackageWithFiles(
+        string? manifest,
+        params (string Path, byte[] Content)[] entries
     )
     {
         using var package = new MemoryStream();
@@ -1202,8 +1276,8 @@ public sealed class PublishPackageTests : IDisposable
 
             foreach (var entry in entries)
             {
-                using var writer = new StreamWriter(archive.CreateEntry(entry.Path).Open());
-                writer.Write(entry.Content);
+                using var stream = archive.CreateEntry(entry.Path).Open();
+                stream.Write(entry.Content);
             }
         }
         return package.ToArray();

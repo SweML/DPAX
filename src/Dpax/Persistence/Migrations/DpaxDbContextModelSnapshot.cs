@@ -15,7 +15,7 @@ partial class DpaxDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261205145321_IndexPackageSemVerCompatibility";
+    public override string LastMigrationId => "20261205145738_IndexPackageAssetLinks";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -81,6 +81,9 @@ partial class DpaxDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("TEXT");
 
+                b.Property<bool>("AssetLinksIndexed")
+                    .HasColumnType("INTEGER");
+
                 b.Property<string>("Authors")
                     .IsRequired()
                     .HasColumnType("TEXT");
@@ -94,11 +97,20 @@ partial class DpaxDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("INTEGER")
                     .HasDefaultValue(0L);
 
+                b.Property<string>("IconLink")
+                    .HasColumnType("TEXT");
+
                 b.Property<bool>("IsListed")
                     .HasColumnType("INTEGER");
 
                 b.Property<bool>("IsPrerelease")
                     .HasColumnType("INTEGER");
+
+                b.Property<string>("LicenseExpression")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("LicenseLink")
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("NormalizedVersion")
                     .IsRequired()

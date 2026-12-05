@@ -130,7 +130,10 @@ public sealed class PackageRegistrationService(
             version.ProjectUrl,
             version.IsListed,
             version.PublishedAtUtc,
-            dependencies
+            dependencies,
+            PackageAssetLinks.Resolve(version.IconLink, contentBaseUrl, id, normalizedVersion),
+            PackageAssetLinks.Resolve(version.LicenseLink, contentBaseUrl, id, normalizedVersion),
+            version.LicenseExpression
         );
         return new RegistrationLeafDto(
             leafUrl,
