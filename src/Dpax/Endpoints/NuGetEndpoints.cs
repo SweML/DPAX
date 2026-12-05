@@ -18,6 +18,17 @@ public static class NuGetEndpoints
                 new NuGetResourceMetadata("SearchQueryService/3.5.0", "/v3/search"),
             ]);
 
+        group
+            .MapMethods("/autocomplete", ["GET", "HEAD"], NuGetHandlers.Autocomplete)
+            .WithMetadata([
+                new NuGetResourceMetadata("SearchAutocompleteService", "/v3/autocomplete"),
+                new NuGetResourceMetadata(
+                    "SearchAutocompleteService/3.0.0-beta",
+                    "/v3/autocomplete"
+                ),
+                new NuGetResourceMetadata("SearchAutocompleteService/3.0.0-rc", "/v3/autocomplete"),
+            ]);
+
         var publishing = group
             .MapGroup("/package")
             .WithMetadata(new NuGetResourceMetadata("PackagePublish/2.0.0", "/v3/package"))

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Dpax.Dtos;
 using Dpax.Persistence;
 using Dpax.Persistence.Entities;
@@ -148,6 +149,75 @@ public sealed class SearchTests : IDisposable
     {
         using var response = await _client.GetAsync("/v3/search" + parameters, Ct);
 
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("", 2)]
+    [InlineData("&prerelease=true", 3)]
+    [InlineData("&semVerLevel=2.0.0", 3)]
+    [InlineData("&prerelease=true&semVerLevel=2.0.0", 5)]
+    public async Task Autocomplete_MatchesAndPagesIds(string options, int totalHits)
+    {
+        await SeedAsync(
+            CreatePackage("Example.A", ("1.0.0", true), ("2.0.0", true)),
+            CreatePackage("Example.B", ("1.0.0", true)),
+            CreatePackage("Example.Hidden", ("1.0.0", false)),
+            CreatePackage("Example.Metadata", ("1.0.0+build", true)),
+            CreatePackage("Example.Preview", ("1.0.0-beta", true)),
+            CreatePackage("Example.SemVer2Preview", ("1.0.0-beta.1", true)),
+            CreatePackage("Other", ("1.0.0", true))
+        );
+
+        var result = await _client.GetFromJsonAsync<AutocompleteResponseDto>(
+            "/v3/autocomplete?q=%20ExAmPlE%20&skip=1&take=1" + options,
+            Ct
+        );
+        Assert.NotNull(result);
+        Assert.Equal(totalHits, result.TotalHits);
+        Assert.Equal("Example.B", Assert.Single(result.Data));
+    }
+
+    [Theory]
+    [InlineData("", new[] { "1.9.0", "1.10.0" })]
+    [InlineData("&prerelease=true", new[] { "1.9.0", "1.10.0", "2.0.0-beta" })]
+    [InlineData("&semVerLevel=2.0.0", new[] { "1.9.0", "1.10.0", "4.0.0+build" })]
+    [InlineData(
+        "&prerelease=true&semVerLevel=2.0.0",
+        new[] { "1.9.0", "1.10.0", "2.0.0-beta", "3.0.0-beta.2", "3.0.0-beta.10", "4.0.0+build" }
+    )]
+    public async Task Autocomplete_ReturnsListedVersionsInVersionOrder(
+        string options,
+        string[] expected
+    )
+    {
+        await SeedAsync(
+            CreatePackage(
+                "Example",
+                ("1.10.0", true),
+                ("1.9.0", true),
+                ("2.0.0-beta", true),
+                ("3.0.0-beta.10", true),
+                ("3.0.0-beta.2", true),
+                ("4.0.0+build", true),
+                ("5.0.0", false)
+            ),
+            CreatePackage("Example.Other", ("1.0.0", true))
+        );
+
+        using var result = JsonDocument.Parse(
+            await _client.GetStringAsync("/v3/autocomplete?id=EXAMPLE" + options, Ct)
+        );
+        Assert.False(result.RootElement.TryGetProperty("totalHits", out _));
+        Assert.Equal(expected, result.RootElement.GetProperty("data").Deserialize<string[]>());
+    }
+
+    [Theory]
+    [InlineData("?skip=-1")]
+    [InlineData("?take=0")]
+    public async Task Autocomplete_InvalidPaging_ReturnsBadRequest(string options)
+    {
+        using var response = await _client.GetAsync("/v3/autocomplete" + options, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 

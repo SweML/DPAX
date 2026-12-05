@@ -44,6 +44,20 @@ public static class NuGetHandlers
         return TypedResults.Ok(searchResponse);
     }
 
+    internal static async Task<IResult> Autocomplete(
+        [AsParameters] AutocompleteRequestDto request,
+        SearchService searchService,
+        CancellationToken ct
+    )
+    {
+        if (string.IsNullOrWhiteSpace(request.Id) && (request.Skip < 0 || request.Take <= 0))
+        {
+            return TypedResults.BadRequest("Skip must be non-negative and take must be positive.");
+        }
+
+        return TypedResults.Ok(await searchService.AutocompleteAsync(request, ct));
+    }
+
     internal static async Task<IResult> PublishPackage(
         HttpRequest request,
         PackageService packageService,
