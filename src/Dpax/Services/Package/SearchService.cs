@@ -13,7 +13,8 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
 
     public async Task<SearchResponseDto> SearchPackagesAsync(
         SearchRequestDto searchRequestDto,
-        CancellationToken ct
+        CancellationToken ct,
+        string? registrationBaseUrl = null
     )
     {
         ArgumentOutOfRangeException.ThrowIfNegative(
@@ -60,6 +61,7 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
         var projection = page.Select(package => new
         {
             package.DisplayId,
+            package.NormalizedId,
             TotalDownloads = package.Versions.Sum(version => version.DownloadCount),
             Versions = eligibleVersions.Where(version => version.PackageId == package.Id).ToList(),
         });
@@ -68,26 +70,39 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
         var data = packages
             .Select(package =>
             {
-                // Version strings cannot be sorted lexically (for example, 1.10.0 is newer than 1.9.0).
-                var latest = package.Versions.MaxBy(
-                    version => NuGetVersion.Parse(version.NormalizedVersion),
-                    VersionComparer.VersionRelease
-                )!;
+                var versions = package
+                    .Versions.Select(entry =>
+                        (Entry: entry, Version: NuGetVersion.Parse(entry.Version))
+                    )
+                    .OrderBy(item => item.Version, VersionComparer.VersionRelease)
+                    .ToArray();
+                var latest = versions[^1];
+                string registration = $"{registrationBaseUrl}{package.NormalizedId}/";
                 return new SearchResultDto
                 {
                     Id = package.DisplayId,
-                    Version = latest.Version,
-                    Description = latest.Description,
-                    Title = latest.Title,
+                    Version = latest.Version.ToFullString(),
+                    Description = latest.Entry.Description,
+                    Title = latest.Entry.Title,
+                    ProjectUrl = latest.Entry.ProjectUrl,
+                    Registration = registration + "index.json",
+                    Versions = versions
+                        .Select(item => new SearchVersionDto
+                        {
+                            Id = registration + item.Entry.NormalizedVersion + ".json",
+                            Version = item.Version.ToFullString(),
+                            Downloads = item.Entry.DownloadCount,
+                        })
+                        .ToArray(),
                     TotalDownloads = package.TotalDownloads,
-                    PackageTypes = (latest.PackageTypes ?? [])
+                    PackageTypes = (latest.Entry.PackageTypes ?? [])
                         .Select(name => new PackageTypeDto { Name = name })
                         .ToArray(),
-                    Authors = latest.Authors.Split(
+                    Authors = latest.Entry.Authors.Split(
                         [',', ';'],
                         StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
                     ),
-                    Tags = (latest.Tags ?? string.Empty).Split(
+                    Tags = (latest.Entry.Tags ?? string.Empty).Split(
                         [' ', ';', '\t', '\r', '\n'],
                         StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
                     ),
