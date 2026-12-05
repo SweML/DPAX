@@ -65,6 +65,7 @@ internal static class PackageReadEndpoints
             registration.WithMetadata(new NuGetResourceMetadata(resourceType, path));
 
         registration.MapMethods("/{id}/index.json", ReadMethods, RegistrationIndex);
+        registration.MapMethods("/{id}/page/{lower}/{upper}.json", ReadMethods, RegistrationPage);
         registration.MapMethods("/{id}/{version}.json", ReadMethods, RegistrationLeaf);
         return registration;
     }
@@ -105,6 +106,35 @@ internal static class PackageReadEndpoints
             ct
         );
         return http.ReadJson(index);
+    }
+
+    private static async Task<IResult> RegistrationPage(
+        string id,
+        string lower,
+        string upper,
+        HttpContext http,
+        PackageRegistrationService service,
+        CancellationToken ct
+    )
+    {
+        if (
+            PackageIdentityValidator.Validate(id, lower) is not Success<PackageIdentity> start
+            || PackageIdentityValidator.Validate(id, upper) is not Success<PackageIdentity> end
+        )
+            return TypedResults.NotFound();
+
+        var baseUrl = http.HostUrl();
+        var hive = http.GetEndpoint()!.Metadata.GetRequiredMetadata<RegistrationHive>();
+        return http.ReadJson(
+            await service.GetPageAsync(
+                start.Value,
+                end.Value,
+                baseUrl + hive.Path,
+                baseUrl + ContentPath,
+                hive.IncludeSemVer2,
+                ct
+            )
+        );
     }
 
     private static async Task<IResult> RegistrationLeaf(

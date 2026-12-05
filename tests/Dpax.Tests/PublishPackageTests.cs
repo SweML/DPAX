@@ -8,6 +8,7 @@ using System.Xml.Linq;
 using Dpax.Configuration;
 using Dpax.Dtos;
 using Dpax.Persistence;
+using Dpax.Persistence.Entities;
 using Dpax.Results;
 using Dpax.Services;
 using Dpax.Services.Package;
@@ -82,6 +83,49 @@ public sealed class PublishPackageTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Empty(StoredFiles);
+    }
+
+    [Fact]
+    public async Task Registration_AdvertisesBoundedPagesForLongVersionHistories()
+    {
+        var package = new Package
+        {
+            DisplayId = "LongHistory",
+            NormalizedId = "longhistory",
+            Versions = Enumerable
+                .Range(0, 129)
+                .Reverse()
+                .Select(index => new PackageVersion
+                {
+                    Version = $"1.0.{index}",
+                    NormalizedVersion = $"1.0.{index}",
+                    Authors = "Dpax",
+                    Description = string.Empty,
+                    RequiresSemVer2 = false,
+                    IsListed = index != 64,
+                })
+                .ToArray(),
+        };
+        _database.Packages.Add(package);
+        await _database.SaveChangesAsync(Ct);
+
+        const string path = "/v3/registration/longhistory/index.json";
+        var index = await _client.GetFromJsonAsync<RegistrationIndexDto>(path, Ct);
+        Assert.NotNull(index);
+        Assert.Equal(3, index.Count);
+        Assert.Equal([64, 64, 1], index.Items.Select(page => page.Count));
+        Assert.All(index.Items, page => Assert.Null(page.Items));
+        Assert.Equal("1.0.63", index.Items[0].Upper);
+        Assert.Equal("1.0.64", index.Items[1].Lower);
+
+        var page = await _client.GetFromJsonAsync<RegistrationPageDto>(index.Items[1].Url, Ct);
+        Assert.NotNull(page);
+        Assert.Equal("https://localhost" + path, page.Parent);
+        Assert.NotNull(page.Items);
+        Assert.Equal(64, page.Items.Count);
+        Assert.Equal("1.0.64", page.Items[0].CatalogEntry.Version);
+        Assert.False(page.Items[0].Listed);
+        Assert.Equal("1.0.127", page.Items[^1].CatalogEntry.Version);
     }
 
     [Fact]
@@ -489,6 +533,7 @@ public sealed class PublishPackageTests : IDisposable
             var page = Assert.Single(registration.Items);
             Assert.Equal("1.0.0", page.Lower);
             Assert.Equal(resource == modern ? "3.0.0" : "1.0.0", page.Upper);
+            Assert.NotNull(page.Items);
             Assert.Equal(resource == modern ? 3 : 1, page.Items.Count);
             Assert.Equal(resource.Id + "example/1.0.0.json", page.Items[0].Url);
 
@@ -678,6 +723,7 @@ public sealed class PublishPackageTests : IDisposable
         );
         Assert.NotNull(index);
         var versions = Assert.Single(index.Items).Items;
+        Assert.NotNull(versions);
         var groups = versions[0].CatalogEntry.DependencyGroups;
         Assert.Equal("net8.0", groups[0].TargetFramework);
         Assert.Equal(
