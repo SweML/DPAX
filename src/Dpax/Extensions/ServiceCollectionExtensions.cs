@@ -74,6 +74,7 @@ public static class ServiceCollectionExtensions
             )
             .ValidateOnStart();
         services.AddSingleton<ServiceIndexService>();
+        services.AddSingleton<VulnerabilityFeed>();
         services.AddSingleton<RepositoryCertificates>();
         services.AddSingleton<IStorageService>(provider =>
         {
