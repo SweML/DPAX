@@ -53,6 +53,7 @@ public class ApiTests : IClassFixture<WebApplicationFactory<Program>>
                 "SearchAutocompleteService",
                 "SearchAutocompleteService/3.0.0-beta",
                 "SearchAutocompleteService/3.0.0-rc",
+                "SearchAutocompleteService/3.5.0",
             },
             type =>
                 Assert.Contains(serviceIndex.Resources, resource =>

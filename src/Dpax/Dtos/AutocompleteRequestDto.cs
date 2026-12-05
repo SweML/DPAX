@@ -6,5 +6,6 @@ public sealed record AutocompleteRequestDto(
     int Skip = 0,
     int Take = 20,
     bool Prerelease = false,
-    string? SemVerLevel = null
+    string? SemVerLevel = null,
+    string? PackageType = null
 );
