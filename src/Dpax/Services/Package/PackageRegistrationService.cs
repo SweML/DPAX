@@ -1,12 +1,18 @@
+using Dpax.Configuration;
 using Dpax.Dtos;
 using Dpax.Persistence;
 using Dpax.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using NuGet.Versioning;
 
 namespace Dpax.Services.Package;
 
-public sealed class PackageRegistrationService(DpaxDbContext database)
+public sealed class PackageRegistrationService(
+    DpaxDbContext database,
+    IStorageService storage,
+    IOptions<PackageOptions> options
+)
 {
     public async Task<RegistrationIndexDto?> GetIndexAsync(
         string id,
@@ -25,14 +31,18 @@ public sealed class PackageRegistrationService(DpaxDbContext database)
                 VersionComparer.VersionRelease
             )
             .ToArray();
+        var leaves = new List<RegistrationLeafDto>(sorted.Length);
+        foreach (var version in sorted)
+        {
+            leaves.Add(await CreateLeafAsync(version, registrationBaseUrl, contentBaseUrl, ct));
+        }
+
         var page = new RegistrationPageDto(
             registrationBaseUrl + id.ToLowerInvariant() + "/index.json#page",
             sorted.Length,
             sorted[0].NormalizedVersion,
             sorted[^1].NormalizedVersion,
-            sorted
-                .Select(version => CreateLeaf(version, registrationBaseUrl, contentBaseUrl))
-                .ToArray()
+            leaves
         );
         return new RegistrationIndexDto(1, [page]);
     }
@@ -46,7 +56,9 @@ public sealed class PackageRegistrationService(DpaxDbContext database)
     {
         var entry = await VersionsFor(identity.Id)
             .SingleOrDefaultAsync(version => version.NormalizedVersion == identity.Version, ct);
-        return entry is null ? null : CreateLeaf(entry, registrationBaseUrl, contentBaseUrl);
+        return entry is null
+            ? null
+            : await CreateLeafAsync(entry, registrationBaseUrl, contentBaseUrl, ct);
     }
 
     private IQueryable<PackageVersion> VersionsFor(string id)
@@ -58,16 +70,22 @@ public sealed class PackageRegistrationService(DpaxDbContext database)
             .Where(version => version.Package.NormalizedId == normalizedId);
     }
 
-    private static RegistrationLeafDto CreateLeaf(
+    private async Task<RegistrationLeafDto> CreateLeafAsync(
         PackageVersion version,
         string registrationBaseUrl,
-        string contentBaseUrl
+        string contentBaseUrl,
+        CancellationToken ct
     )
     {
         string id = version.Package.NormalizedId;
         string normalizedVersion = version.NormalizedVersion;
         string registration = $"{registrationBaseUrl}{id}/";
         string leafUrl = registration + normalizedVersion + ".json";
+        var identity = new PackageIdentity(id, normalizedVersion);
+        await using var stream = await storage.GetObjectAsync(identity.StoragePath, ct);
+        var dependencies = stream is null
+            ? []
+            : PackageReader.ReadDependencyGroups(stream, options.Value.MaxManifestBytes);
         var catalogEntry = new CatalogEntryDto(
             leafUrl + "#catalogEntry",
             version.Package.DisplayId,
@@ -78,7 +96,8 @@ public sealed class PackageRegistrationService(DpaxDbContext database)
             version.Tags,
             version.ProjectUrl,
             version.IsListed,
-            version.PublishedAtUtc
+            version.PublishedAtUtc,
+            dependencies
         );
         return new RegistrationLeafDto(
             leafUrl,
