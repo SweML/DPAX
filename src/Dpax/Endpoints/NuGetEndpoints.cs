@@ -61,6 +61,19 @@ public static class NuGetEndpoints
             .Produces(StatusCodes.Status401Unauthorized)
             .Produces(StatusCodes.Status404NotFound);
 
+        group
+            .MapPut("/symbolpackage", NuGetHandlers.PublishSymbols)
+            .WithMetadata(
+                new NuGetResourceMetadata("SymbolPackagePublish/4.9.0", "/v3/symbolpackage")
+            )
+            .AddEndpointFilter<PackageWriteAuthorizationFilter>()
+            .Produces(StatusCodes.Status201Created)
+            .Produces<string>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<string>(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status413PayloadTooLarge)
+            .Produces(StatusCodes.Status415UnsupportedMediaType);
+
         return group;
     }
 }

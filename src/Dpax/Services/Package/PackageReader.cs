@@ -66,13 +66,16 @@ public static class PackageReader
 
     public static Result<PackageMetadata, InvalidPackage> ReadMetadata(
         Stream packageStream,
-        long maximumManifestBytes
+        long maximumManifestBytes,
+        bool symbols = false
     )
     {
         try
         {
             using var archive = new ZipArchive(packageStream, ZipArchiveMode.Read, leaveOpen: true);
             var metadata = ReadRequiredMetadata(archive, maximumManifestBytes);
+            if (symbols)
+                ValidateSymbolArchive(archive);
             var id = metadata.Element(metadata.Name.Namespace + "id")!.Value.Trim();
             var version = metadata.Element(metadata.Name.Namespace + "version")!.Value.Trim();
 
@@ -101,6 +104,44 @@ public static class PackageReader
         {
             return new Failure<InvalidPackage>(new InvalidPackage(ex.Message));
         }
+    }
+
+    private static void ValidateSymbolArchive(ZipArchive archive)
+    {
+        bool foundSymbols = false;
+        Span<byte> header = stackalloc byte[4];
+        foreach (var entry in archive.Entries)
+        {
+            if (entry.Name.Length == 0)
+                continue;
+
+            switch (Path.GetExtension(entry.Name).ToLowerInvariant())
+            {
+                case ".pdb":
+                    using (var pdb = entry.Open())
+                    {
+                        if (
+                            pdb.ReadAtLeast(header, header.Length, throwOnEndOfStream: false)
+                                != header.Length
+                            || !header.SequenceEqual("BSJB"u8)
+                        )
+                            throw new InvalidDataException(
+                                "Symbol packages must contain portable PDBs."
+                            );
+                    }
+                    foundSymbols = true;
+                    break;
+                case ".nuspec" or ".xml" or ".psmdcp" or ".rels" or ".p7s":
+                    break;
+                default:
+                    throw new InvalidDataException(
+                        "The symbol package contains an unsupported file type."
+                    );
+            }
+        }
+
+        if (!foundSymbols)
+            throw new InvalidDataException("The symbol package contains no PDBs.");
     }
 
     private static string[] ReadPackageTypes(XElement metadata)

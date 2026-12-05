@@ -69,9 +69,23 @@ public static class NuGetHandlers
         return TypedResults.Ok(await searchService.AutocompleteAsync(request, ct));
     }
 
-    internal static async Task<IResult> PublishPackage(
+    internal static Task<IResult> PublishPackage(
         HttpRequest request,
         PackageService packageService,
+        IOptions<PackageOptions> options,
+        CancellationToken ct
+    ) => PublishUploadAsync(request, packageService.UploadPackageAsync, options, ct);
+
+    internal static Task<IResult> PublishSymbols(
+        HttpRequest request,
+        PackageService packageService,
+        IOptions<PackageOptions> options,
+        CancellationToken ct
+    ) => PublishUploadAsync(request, packageService.UploadSymbolsAsync, options, ct);
+
+    private static async Task<IResult> PublishUploadAsync(
+        HttpRequest request,
+        Func<Stream, CancellationToken, Task<Result<PackageIdentity, PublishError>>> upload,
         IOptions<PackageOptions> options,
         CancellationToken ct
     )
@@ -132,7 +146,7 @@ public static class NuGetHandlers
         Result<PackageIdentity, PublishError> result;
         try
         {
-            result = await packageService.UploadPackageAsync(packageStream, ct);
+            result = await upload(packageStream, ct);
         }
         catch (BadHttpRequestException ex)
             when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
@@ -154,6 +168,9 @@ public static class NuGetHandlers
                     $"Package '{duplicate.Id}' version '{duplicate.Version}' already exists."
                 ),
                 PackageTooLarge => TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge),
+                PackageNotFound missing => TypedResults.NotFound(
+                    $"Package '{missing.Id}' version '{missing.Version}' does not exist."
+                ),
             },
         };
     }
