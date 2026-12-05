@@ -98,7 +98,7 @@ public sealed class PackageRegistrationService(
     )
     {
         var packageVersion = NuGetVersion.Parse(version.Version);
-        if (!includeSemVer2 && packageVersion.IsSemVer2)
+        if (!includeSemVer2 && (version.RequiresSemVer2 == true || packageVersion.IsSemVer2))
             return null;
 
         string id = version.Package.NormalizedId;
@@ -112,7 +112,10 @@ public sealed class PackageRegistrationService(
             : PackageReader.ReadDependencyGroups(stream, options.Value.MaxManifestBytes);
         if (
             !includeSemVer2
-            && dependencies.SelectMany(group => group.Dependencies).Any(RequiresSemVer2)
+            && version.RequiresSemVer2 is null
+            && dependencies
+                .SelectMany(group => group.Dependencies)
+                .Any(dependency => PackageReader.RequiresSemVer2(dependency.Range))
         )
             return null;
 
@@ -138,9 +141,4 @@ public sealed class PackageRegistrationService(
             catalogEntry
         );
     }
-
-    private static bool RequiresSemVer2(RegistrationDependencyDto dependency) =>
-        dependency.Range is { } value
-        && VersionRange.TryParse(value, out var range)
-        && (range.MinVersion?.IsSemVer2 == true || range.MaxVersion?.IsSemVer2 == true);
 }

@@ -85,6 +85,42 @@ public sealed class PublishPackageTests : IDisposable
     }
 
     [Fact]
+    public async Task Discovery_IndexesAndBackfillsSemVer2DependencyRanges()
+    {
+        const string manifest = """
+            <package><metadata><id>SemVerDependency</id><version>1.0.0</version>
+              <dependencies><dependency id="Some.Library" version="[2.0.0, 3.0.0-beta.1)" /></dependencies>
+            </metadata></package>
+            """;
+        using var upload = CreateUpload(CreatePackage(manifest));
+        using var published = await _client.PutAsync("/v3/package", upload, Ct);
+        Assert.Equal(HttpStatusCode.Created, published.StatusCode);
+
+        const string search = "/v3/search?q=semverdependency";
+        const string autocomplete = "/v3/autocomplete?q=semverdependency";
+        const string optIn = "&semVerLevel=2.0.0";
+        await AssertSearchHitsAsync(search, 0);
+        await AssertSearchHitsAsync(search + optIn, 1);
+        await AssertSearchHitsAsync(autocomplete, 0);
+        await AssertSearchHitsAsync(autocomplete + optIn, 1);
+
+        await _database.Database.ExecuteSqlAsync(
+            $"UPDATE PackageVersions SET RequiresSemVer2 = NULL",
+            Ct
+        );
+        using var restarted = _factory.WithWebHostBuilder(_ => { });
+        using var client = CreateHttpsClient(restarted);
+        var afterRestart = await client.GetFromJsonAsync<SearchResponseDto>(search, Ct);
+        Assert.NotNull(afterRestart);
+        Assert.Equal(0, afterRestart.TotalHits);
+        Assert.True(
+            await _database
+                .PackageVersions.Select(version => version.RequiresSemVer2)
+                .SingleAsync(Ct)
+        );
+    }
+
+    [Fact]
     public async Task Catalog_PreservesPublishAndListingHistoryWithPackageHashes()
     {
         var index = await _client.GetFromJsonAsync<ServiceIndexDto>("/v3/index.json", Ct);
