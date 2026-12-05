@@ -15,6 +15,10 @@ public static class NuGetEndpoints
             group,
             endpoints.ServiceProvider.GetRequiredService<VulnerabilityFeed>()
         );
+        RepositorySignatureEndpoints.Map(
+            group,
+            endpoints.ServiceProvider.GetRequiredService<RepositoryCertificates>()
+        );
 
         group
             .MapMethods("/search", ["GET", "HEAD"], NuGetHandlers.Search)
