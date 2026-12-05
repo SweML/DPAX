@@ -280,6 +280,64 @@ public sealed class PublishPackageTests : IDisposable
     }
 
     [Fact]
+    public async Task Registration_ReturnsDependencyGroupsFromPublishedManifests()
+    {
+        const string groupedManifest = """
+            <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+              <metadata>
+                <id>Example</id><version>1.0.0</version>
+                <dependencies>
+                  <group targetFramework="net8.0">
+                    <dependency id="Some.Library" version="[2.0.0, 3.0.0)" />
+                  </group>
+                  <group targetFramework="net9.0" />
+                </dependencies>
+              </metadata>
+            </package>
+            """;
+        const string ungroupedManifest = """
+            <package>
+              <metadata>
+                <id>Example</id><version>2.0.0</version>
+                <dependencies><dependency id="Any.Version" /></dependencies>
+              </metadata>
+            </package>
+            """;
+        foreach (var manifest in new[] { groupedManifest, ungroupedManifest })
+        {
+            using var upload = CreateUpload(CreatePackage(manifest));
+            using var published = await _client.PutAsync("/v3/package", upload, Ct);
+            Assert.Equal(HttpStatusCode.Created, published.StatusCode);
+        }
+
+        var index = await _client.GetFromJsonAsync<RegistrationIndexDto>(
+            "/v3/registration/example/index.json",
+            Ct
+        );
+        Assert.NotNull(index);
+        var versions = Assert.Single(index.Items).Items;
+        var groups = versions[0].CatalogEntry.DependencyGroups;
+        Assert.Equal("net8.0", groups[0].TargetFramework);
+        Assert.Equal(
+            new RegistrationDependencyDto("Some.Library", "[2.0.0, 3.0.0)"),
+            Assert.Single(groups[0].Dependencies)
+        );
+        Assert.Equal("net9.0", groups[1].TargetFramework);
+        Assert.Empty(groups[1].Dependencies);
+
+        var ungrouped = Assert.Single(versions[1].CatalogEntry.DependencyGroups);
+        Assert.Null(ungrouped.TargetFramework);
+        Assert.Equal(
+            new RegistrationDependencyDto("Any.Version", null),
+            Assert.Single(ungrouped.Dependencies)
+        );
+
+        var leaf = await _client.GetFromJsonAsync<RegistrationLeafDto>(versions[0].Url, Ct);
+        Assert.NotNull(leaf);
+        Assert.Equal(groups[0].Dependencies, leaf.CatalogEntry.DependencyGroups[0].Dependencies);
+    }
+
+    [Fact]
     public async Task Publish_ValidPackage_PreservesAllBytesAndRemovesTemporaryObjects()
     {
         byte[] package = CreatePackage();

@@ -1,8 +1,10 @@
 using System.IO.Compression;
 using System.Xml;
 using System.Xml.Linq;
+using Dpax.Dtos;
 using Dpax.IO;
 using Dpax.Results;
+using NuGet.Versioning;
 
 namespace Dpax.Services.Package;
 
@@ -112,6 +114,55 @@ public static class PackageReader
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
         return names.Length == 0 ? ["Dependency"] : names;
+    }
+
+    internal static IReadOnlyList<RegistrationDependencyGroupDto> ReadDependencyGroups(
+        Stream packageStream,
+        long maximumManifestBytes
+    )
+    {
+        var metadata = ReadRequiredMetadata(packageStream, maximumManifestBytes);
+        var ns = metadata.Name.Namespace;
+        var dependencies = metadata.Element(ns + "dependencies");
+        if (dependencies is null)
+            return [];
+
+        var groups = new List<RegistrationDependencyGroupDto>();
+        var ungrouped = ReadDependencies(dependencies);
+        if (ungrouped.Length > 0)
+            groups.Add(new RegistrationDependencyGroupDto(null, ungrouped));
+
+        foreach (var group in dependencies.Elements(ns + "group"))
+        {
+            string? framework = ((string?)group.Attribute("targetFramework"))?.Trim();
+            groups.Add(
+                new RegistrationDependencyGroupDto(
+                    string.IsNullOrEmpty(framework) ? null : framework,
+                    ReadDependencies(group)
+                )
+            );
+        }
+
+        return groups;
+
+        RegistrationDependencyDto[] ReadDependencies(XElement parent)
+        {
+            var result = new List<RegistrationDependencyDto>();
+            foreach (var dependency in parent.Elements(ns + "dependency"))
+            {
+                string? id = ((string?)dependency.Attribute("id"))?.Trim();
+                if (string.IsNullOrEmpty(id))
+                    continue;
+
+                string? version = ((string?)dependency.Attribute("version"))?.Trim();
+                if (string.IsNullOrEmpty(version))
+                    result.Add(new RegistrationDependencyDto(id, null));
+                else if (VersionRange.TryParse(version, out var range))
+                    result.Add(new RegistrationDependencyDto(id, range.ToNormalizedString()));
+            }
+
+            return result.ToArray();
+        }
     }
 
     private static XElement ReadRequiredMetadata(Stream packageStream, long maximumManifestBytes)
