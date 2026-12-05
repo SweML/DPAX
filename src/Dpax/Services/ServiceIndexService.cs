@@ -19,10 +19,11 @@ public class ServiceIndexService(
             .ToArray()
     );
 
-    public List<IndexResourceDto> IndexResources(string hostUrl)
+    public List<IndexResourceDto> IndexResources(string hostUrl, bool isHttps)
     {
         var resources = _resources
-            .Value.Select(resource => new IndexResourceDto()
+            .Value.Where(resource => !resource.RequiresHttps || isHttps)
+            .Select(resource => new IndexResourceDto()
             {
                 Id = $"{hostUrl}{resource.RelativePath}",
                 Type = resource.ResourceType,
