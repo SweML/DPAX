@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
 using Dpax.Configuration;
+using Dpax.Dtos;
 using Dpax.Persistence;
 using Dpax.Results;
 using Dpax.Services;
@@ -146,12 +147,23 @@ public sealed class PublishPackageTests : IDisposable
         Assert.Equal(HttpStatusCode.Created, published.StatusCode);
         const string listingPath = "/v3/package/EXAMPLE/1.0.0-beta.1";
         const string searchPath = "/v3/search?q=example&prerelease=true";
+        const string autocompleteOptions = "&prerelease=true&semVerLevel=2.0.0";
+        const string autocompleteIds = "/v3/autocomplete?q=example" + autocompleteOptions;
+        const string autocompleteVersions = "/v3/autocomplete?id=example" + autocompleteOptions;
         await AssertSearchHitsAsync(searchPath, 1);
+        await AssertSearchHitsAsync(autocompleteIds, 1);
         using var unlisted = await _client.DeleteAsync(listingPath, Ct);
         Assert.Equal(HttpStatusCode.NoContent, unlisted.StatusCode);
         using var unlistedAgain = await _client.DeleteAsync(listingPath, Ct);
         Assert.Equal(HttpStatusCode.NoContent, unlistedAgain.StatusCode);
         await AssertSearchHitsAsync(searchPath, 0);
+        await AssertSearchHitsAsync(autocompleteIds, 0);
+        var hiddenVersions = await _client.GetFromJsonAsync<AutocompleteResponseDto>(
+            autocompleteVersions,
+            Ct
+        );
+        Assert.NotNull(hiddenVersions);
+        Assert.Empty(hiddenVersions.Data);
 
         const string prefix = "/v3/flatcontainer/example";
         const string versionPath = prefix + "/1.0.0-beta.1";
@@ -211,6 +223,13 @@ public sealed class PublishPackageTests : IDisposable
         using var relistedAgain = await _client.PostAsync(listingPath, null, Ct);
         Assert.Equal(HttpStatusCode.OK, relistedAgain.StatusCode);
         await AssertSearchHitsAsync(searchPath, 1);
+        await AssertSearchHitsAsync(autocompleteIds, 1);
+        var listedVersions = await _client.GetFromJsonAsync<AutocompleteResponseDto>(
+            autocompleteVersions,
+            Ct
+        );
+        Assert.NotNull(listedVersions);
+        Assert.Equal("1.0.0-beta.1+build", Assert.Single(listedVersions.Data));
         Assert.Equal(
             4,
             await _database.PackageVersions.Select(version => version.DownloadCount).SingleAsync(Ct)

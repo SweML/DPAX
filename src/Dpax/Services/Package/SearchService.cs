@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Dpax.Dtos;
 using Dpax.Persistence;
+using Dpax.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using NuGet.Versioning;
 
@@ -8,6 +9,8 @@ namespace Dpax.Services.Package;
 
 public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContext)
 {
+    private const int MaxPageSize = 1000;
+
     public async Task<SearchResponseDto> SearchPackagesAsync(
         SearchRequestDto searchRequestDto,
         CancellationToken ct
@@ -24,22 +27,12 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
         ct.ThrowIfCancellationRequested();
 
         long startedAt = Stopwatch.GetTimestamp();
-        int take = Math.Min(searchRequestDto.Take, 1000);
+        int take = Math.Min(searchRequestDto.Take, MaxPageSize);
         var query = searchRequestDto.Q?.Trim().ToLowerInvariant();
-        var candidatePackages = dbContext
-            .Packages.AsNoTracking()
-            .Where(package =>
-                package.Versions.Any(version =>
-                    version.IsListed && (searchRequestDto.Prerelease || !version.IsPrerelease)
-                )
-            );
-
-        if (!string.IsNullOrEmpty(query))
-        {
-            candidatePackages = candidatePackages.Where(package =>
-                package.NormalizedId.Contains(query)
-            );
-        }
+        var candidatePackages = MatchingPackages(
+            query,
+            EligibleVersions(searchRequestDto.Prerelease)
+        );
 
         int totalHits = await candidatePackages.CountAsync(ct);
         var packages = await candidatePackages
@@ -98,5 +91,71 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
         );
 
         return new SearchResponseDto { TotalHits = totalHits, Data = data };
+    }
+
+    public async Task<AutocompleteResponseDto> AutocompleteAsync(
+        AutocompleteRequestDto request,
+        CancellationToken ct
+    )
+    {
+        var versions = EligibleVersions(request.Prerelease);
+        if (
+            !NuGetVersion.TryParse(request.SemVerLevel, out var level)
+            || level < new NuGetVersion(2, 0, 0)
+        )
+        {
+            // Metadata or dot-separated prerelease labels require SemVer 2.
+            versions = versions.Where(version =>
+                !version.Version.Contains("+")
+                && (
+                    !version.IsPrerelease
+                    || !version.Version.Substring(version.Version.IndexOf("-") + 1).Contains(".")
+                )
+            );
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.Id))
+        {
+            string id = request.Id.Trim().ToLowerInvariant();
+            var matches = await versions
+                .Where(version => version.Package.NormalizedId == id)
+                .Select(version => version.Version)
+                .ToListAsync(ct);
+
+            var sorted = matches
+                .Select(NuGetVersion.Parse)
+                .OrderBy(version => version, VersionComparer.VersionRelease)
+                .Select(version => version.ToFullString())
+                .ToArray();
+            return new AutocompleteResponseDto(sorted);
+        }
+
+        var packages = MatchingPackages(request.Q?.Trim().ToLowerInvariant(), versions);
+        int total = await packages.CountAsync(ct);
+        var ids = await packages
+            .OrderBy(package => package.NormalizedId)
+            .Skip(request.Skip)
+            .Take(Math.Min(request.Take, MaxPageSize))
+            .Select(package => package.DisplayId)
+            .ToListAsync(ct);
+        return new AutocompleteResponseDto(ids, total);
+    }
+
+    private IQueryable<PackageVersion> EligibleVersions(bool prerelease) =>
+        dbContext
+            .PackageVersions.AsNoTracking()
+            .Where(version => version.IsListed && (prerelease || !version.IsPrerelease));
+
+    private IQueryable<Persistence.Entities.Package> MatchingPackages(
+        string? query,
+        IQueryable<PackageVersion> versions
+    )
+    {
+        var packages = dbContext
+            .Packages.AsNoTracking()
+            .Where(package => versions.Any(version => version.PackageId == package.Id));
+        return string.IsNullOrEmpty(query)
+            ? packages
+            : packages.Where(package => package.NormalizedId.Contains(query));
     }
 }
