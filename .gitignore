@@ -7,7 +7,11 @@
 .env
 
 # Local feed storage
-/src/Dpax/data/
+/src/Dpax/storage/
+
+# Local SQLite database and journal files
+dpax.db
+dpax.db-*
 
 # User-specific files
 *.rsuser

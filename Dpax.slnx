@@ -11,6 +11,9 @@
     <Project Path="src/Dpax/Dpax.csproj" />
     <Project Path="src/Dpax.Results/Dpax.Results.csproj" />
   </Folder>
+  <Folder Name="/performance/">
+    <Project Path="performance/Dpax.Search.LoadTests/Dpax.Search.LoadTests.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <File Path="tests/Directory.Build.props" />
     <File Path="tests/coverage.config" />

@@ -1,5 +1,8 @@
 using Dpax.Configuration;
+using Dpax.Persistence;
 using Dpax.Services;
+using Dpax.Services.Package;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace Dpax.Extensions;
@@ -8,6 +11,14 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddDpax(this IServiceCollection services)
     {
+        services.AddDbContext<DpaxDbContext>((provider, options) =>
+        {
+            var configuration = provider.GetRequiredService<IConfiguration>();
+            var connectionString = configuration.GetConnectionString("Dpax")
+                ?? throw new InvalidOperationException("Connection string 'Dpax' is required.");
+            options.UseSqlite(connectionString);
+        });
+
         services.AddOptions<PackageOptions>()
             .BindConfiguration(PackageOptions.SectionName)
             .Validate(options => options.MaxPackageBytes > 0
@@ -34,7 +45,8 @@ public static class ServiceCollectionExtensions
             return new FileSystemStorageService(
                 provider.GetRequiredService<ILogger<FileSystemStorageService>>(), storageRoot);
         });
-        services.AddSingleton<PackageService>();
+        services.AddScoped<PackageService>();
+        services.AddScoped<SearchService>();
 
         return services;
     }
