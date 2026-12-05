@@ -19,6 +19,11 @@ public static class NuGetEndpoints
 
         group
             .MapPut("/package", NuGetHandlers.PublishPackage)
+            .Produces(StatusCodes.Status201Created)
+            .Produces<string>(StatusCodes.Status400BadRequest)
+            .Produces<string>(StatusCodes.Status409Conflict)
+            .Produces(StatusCodes.Status413PayloadTooLarge)
+            .Produces(StatusCodes.Status415UnsupportedMediaType)
             .WithMetadata(new NuGetResourceMetadata("PackagePublish/2.0.0", "/v3/package"));
 
         return group;

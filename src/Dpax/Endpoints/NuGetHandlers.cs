@@ -1,10 +1,14 @@
 using System.Diagnostics.CodeAnalysis;
+using Dpax.Configuration;
 using Dpax.Dtos;
 using Dpax.Extensions;
+using Dpax.IO;
 using Dpax.Results;
 using Dpax.Services;
 using Dpax.Services.Package;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 
 namespace Dpax.Endpoints;
@@ -24,7 +28,7 @@ public static class NuGetHandlers
         return TypedResults.Ok(serviceIndex);
     }
 
-    internal static async Task<IResult> Search([AsParameters] SearchRequestDto searchRequestDto)
+    internal static IResult Search([AsParameters] SearchRequestDto searchRequestDto)
     {
         if (searchRequestDto.Q != null && searchRequestDto.Q.Contains("test"))
         {
@@ -47,6 +51,7 @@ public static class NuGetHandlers
     internal static async Task<IResult> PublishPackage(
         HttpRequest request,
         PackageService packageService,
+        IOptions<PackageOptions> options,
         CancellationToken ct
     )
     {
@@ -62,11 +67,31 @@ public static class NuGetHandlers
             return TypedResults.BadRequest("Missing multipart boundary.");
         }
 
-        var multipartReader = new MultipartReader(boundary, request.Body);
+        var limits = options.Value;
+        if (boundary.Length > limits.MaxBoundaryLength)
+            return TypedResults.BadRequest($"Multipart boundary exceeds {limits.MaxBoundaryLength} characters.");
+
+        if (request.ContentLength > limits.MaxRequestBytes)
+            return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
+
+        var requestSizeFeature = request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
+        if (requestSizeFeature is { IsReadOnly: false })
+            requestSizeFeature.MaxRequestBodySize = limits.MaxRequestBytes;
+
+        using var requestBody = new LimitedReadStream(request.Body, limits.MaxRequestBytes);
+        var multipartReader = new MultipartReader(boundary, requestBody);
         MultipartSection? packageSection;
         try
         {
             packageSection = await multipartReader.ReadNextSectionAsync(ct);
+        }
+        catch (ReadLimitExceededException)
+        {
+            return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
+        }
+        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException)
         {
@@ -85,6 +110,10 @@ public static class NuGetHandlers
         {
             result = await packageService.UploadPackageAsync(packageStream, ct);
         }
+        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
+        }
         catch (InvalidDataException)
         {
             return TypedResults.BadRequest("Invalid multipart package content.");
@@ -98,6 +127,7 @@ public static class NuGetHandlers
                 InvalidPackage invalid => TypedResults.BadRequest(invalid.Message),
                 PackageAlreadyExists duplicate => TypedResults.Conflict(
                     $"Package '{duplicate.Id}' version '{duplicate.Version}' already exists."),
+                PackageTooLarge => TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge),
             },
         };
     }

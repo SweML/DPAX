@@ -8,6 +8,17 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddDpax(this IServiceCollection services)
     {
+        services.AddOptions<PackageOptions>()
+            .BindConfiguration(PackageOptions.SectionName)
+            .Validate(options => options.MaxPackageBytes > 0
+                && options.MaxPackageBytes < long.MaxValue - PackageOptions.MultipartOverheadBytes,
+                "Package size limit must be positive and leave room for multipart overhead.")
+            .Validate(options => options.MaxManifestBytes > 0 && options.MaxManifestBytes < long.MaxValue,
+                "Manifest size limit must be positive.")
+            .Validate(options => options.MaxBoundaryLength is > 0 and <= 1024,
+                "Multipart boundary limit must be between 1 and 1024 characters.")
+            .ValidateOnStart();
+
         services.AddOptions<StorageOptions>()
             .BindConfiguration(StorageOptions.SectionName)
             .Validate(options => !string.IsNullOrWhiteSpace(options.RootPath), "Storage root path is required.")

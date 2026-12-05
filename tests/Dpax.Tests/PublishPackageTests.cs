@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Dpax.Tests;
 
@@ -157,25 +158,6 @@ public sealed class PublishPackageTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Publish_ConfiguredStorageRoot_IsUsed(bool relative)
-    {
-        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
-            builder.ConfigureServices(services => services.AddOptions<StorageOptions>()
-                .Configure<IHostEnvironment>((options, environment) => options.RootPath = relative
-                    ? Path.GetRelativePath(environment.ContentRootPath, _directory.FullName)
-                    : _directory.FullName)));
-        using var client = CreateHttpsClient(factory);
-        using var body = CreateUpload(CreatePackage());
-
-        using var response = await client.PutAsync("/v3/package", body, Ct);
-
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        Assert.Single(StoredFiles);
-    }
-
-    [Theory]
     [InlineData("../escape", "1.0.0")]
     [InlineData("Example/child", "1.0.0")]
     [InlineData("Example\\child", "1.0.0")]
@@ -229,6 +211,116 @@ public sealed class PublishPackageTests : IDisposable
         Assert.Equal(2, StoredFiles.Length);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Publish_PackageSizeLimit_IsEnforcedWithAndWithoutContentLength(
+        bool unknownLength, bool oversized)
+    {
+        byte[] package = CreatePackage();
+        using var factory = WithLimits(options => options.MaxPackageBytes = package.Length - (oversized ? 1 : 0));
+        using var client = CreateHttpsClient(factory);
+        using var body = new MultipartFormDataContent();
+        body.Add(unknownLength ? new UnknownLengthContent(package) : new ByteArrayContent(package), "package");
+
+        using var response = await client.PutAsync("/v3/package", body, Ct);
+
+        Assert.Equal(oversized ? HttpStatusCode.RequestEntityTooLarge : HttpStatusCode.Created, response.StatusCode);
+        if (oversized)
+            Assert.Empty(StoredFiles);
+        else
+            Assert.Single(StoredFiles);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Publish_TotalRequestSizeLimit_RejectsOversizedBodies(bool unknownLength)
+    {
+        using var factory = WithLimits(options => options.MaxPackageBytes = 1);
+        using var client = CreateHttpsClient(factory);
+        byte[] content = new byte[PackageOptions.MultipartOverheadBytes + 2];
+        using HttpContent body = unknownLength ? new UnknownLengthContent(content) : new ByteArrayContent(content);
+        body.Headers.TryAddWithoutValidation("Content-Type", "multipart/form-data; boundary=test");
+
+        using var response = await client.PutAsync("/v3/package", body, Ct);
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        Assert.Empty(StoredFiles);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Publish_ManifestLimit_UsesDecompressedSize(bool oversized)
+    {
+        string manifest = Manifest("Example", "1.0.0") + "<!--" + new string('x', 4096) + "-->";
+        int manifestBytes = Encoding.UTF8.GetByteCount(manifest);
+        using var factory = WithLimits(options => options.MaxManifestBytes = manifestBytes - (oversized ? 1 : 0));
+        using var client = CreateHttpsClient(factory);
+        using var body = CreateUpload(CreatePackage(manifest));
+
+        using var response = await client.PutAsync("/v3/package", body, Ct);
+
+        Assert.Equal(oversized ? HttpStatusCode.BadRequest : HttpStatusCode.Created, response.StatusCode);
+        if (oversized)
+            Assert.Empty(StoredFiles);
+        else
+            Assert.Single(StoredFiles);
+    }
+
+    [Theory]
+    [InlineData("<package><metadata><id>Example</id><id>Other</id><version>1.0.0</version></metadata></package>")]
+    [InlineData("<!DOCTYPE package [<!ENTITY id 'Example'>]><package><metadata><id>&id;</id><version>1.0.0</version></metadata></package>")]
+    public async Task Publish_AmbiguousOrDtdManifest_ReturnsBadRequest(string manifest)
+    {
+        using var body = CreateUpload(CreatePackage(manifest));
+
+        using var response = await _client.PutAsync("/v3/package", body, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(StoredFiles);
+    }
+
+    [Fact]
+    public async Task Publish_BoundaryExceedsConfiguredLimit_ReturnsBadRequest()
+    {
+        using var factory = WithLimits(options => options.MaxBoundaryLength = 4);
+        using var client = CreateHttpsClient(factory);
+        using var body = new MultipartFormDataContent("boundary");
+        body.Add(new ByteArrayContent(CreatePackage()), "package");
+
+        using var response = await client.PutAsync("/v3/package", body, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(StoredFiles);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Publish_ConfiguredStorageRoot_IsUsed(bool relative)
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services => services.AddOptions<StorageOptions>()
+                .Configure<IHostEnvironment>((options, environment) => options.RootPath = relative
+                    ? Path.GetRelativePath(environment.ContentRootPath, _directory.FullName)
+                    : _directory.FullName)));
+        using var client = CreateHttpsClient(factory);
+        using var body = CreateUpload(CreatePackage());
+
+        using var response = await client.PutAsync("/v3/package", body, Ct);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Single(StoredFiles);
+    }
+
+    private WebApplicationFactory<Program> WithLimits(Action<PackageOptions> configure) =>
+        _factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.PostConfigure(configure)));
+
     private static HttpClient CreateHttpsClient(WebApplicationFactory<Program> factory) =>
         factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
 
@@ -236,7 +328,7 @@ public sealed class PublishPackageTests : IDisposable
         $"<package><metadata><id>{id}</id><version>{version}</version></metadata></package>";
 
     private static PackageService CreateService(IStorageService storage) =>
-        new(NullLogger<PackageService>.Instance, storage);
+        new(NullLogger<PackageService>.Instance, storage, Options.Create(new PackageOptions()));
 
     private static MultipartFormDataContent CreateUpload(byte[] package)
     {
@@ -290,4 +382,15 @@ public sealed class PublishPackageTests : IDisposable
             : storage.DeleteObjectAsync(path, cancellationToken);
     }
 
+    private sealed class UnknownLengthContent(byte[] content) : HttpContent
+    {
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            stream.WriteAsync(content).AsTask();
+    }
 }

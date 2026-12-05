@@ -20,6 +20,10 @@ internal sealed class PackageUploadStream(Stream body) : Stream
         {
             return body.Read(buffer, offset, count);
         }
+        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            throw;
+        }
         catch (IOException ex)
         {
             throw new InvalidDataException("Unable to read multipart package content.", ex);
@@ -32,6 +36,10 @@ internal sealed class PackageUploadStream(Stream body) : Stream
         try
         {
             return await body.ReadAsync(buffer, cancellationToken);
+        }
+        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            throw;
         }
         catch (IOException ex)
         {

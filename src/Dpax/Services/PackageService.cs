@@ -1,18 +1,30 @@
+using Dpax.Configuration;
+using Dpax.IO;
 using Dpax.Results;
 using Dpax.Services.Package;
+using Microsoft.Extensions.Options;
 
 namespace Dpax.Services;
 
 public class PackageService(
     ILogger<PackageService> logger,
-    IStorageService storageService)
+    IStorageService storageService,
+    IOptions<PackageOptions> options)
 {
     public async Task<Result<PackageIdentity, PublishError>> UploadPackageAsync(
         Stream packageStream, CancellationToken cancellationToken = default)
     {
         var temporaryObjectPath = $"uploads/{Guid.NewGuid():N}.tmp";
 
-        await storageService.StoreObjectAsync(temporaryObjectPath, packageStream, cancellationToken);
+        using var limitedPackage = new LimitedReadStream(packageStream, options.Value.MaxPackageBytes);
+        try
+        {
+            await storageService.StoreObjectAsync(temporaryObjectPath, limitedPackage, cancellationToken);
+        }
+        catch (ReadLimitExceededException)
+        {
+            return new Failure<PublishError>(new PackageTooLarge(options.Value.MaxPackageBytes));
+        }
 
         try
         {
@@ -23,7 +35,7 @@ public class PackageService(
                 if (storedPackage is null)
                     throw new FileNotFoundException("Temporary upload was not found.");
 
-                result = PackageReader.ReadIdentity(storedPackage);
+                result = PackageReader.ReadIdentity(storedPackage, options.Value.MaxManifestBytes);
             }
 
             return result switch
