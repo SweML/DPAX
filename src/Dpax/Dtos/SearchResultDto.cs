@@ -24,6 +24,8 @@ public sealed record SearchResultDto
 
     public IReadOnlyList<string> Tags { get; init; } = [];
 
+    public IReadOnlyList<PackageVulnerabilityDto> Vulnerabilities { get; init; } = [];
+
     public long TotalDownloads { get; init; }
 
     public bool Verified { get; init; }
