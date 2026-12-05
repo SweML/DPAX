@@ -48,7 +48,8 @@ public class SearchService(
             searchRequestDto.PackageType,
             searchRequestDto.Skip,
             take,
-            ct
+            ct,
+            scanMatches: !string.IsNullOrEmpty(query)
         );
 
         var projection = page.Select(package => new
@@ -121,7 +122,7 @@ public class SearchService(
         return new SearchResponseDto { TotalHits = totalHits, Data = data };
     }
 
-    private static async Task<(
+    private async Task<(
         int TotalHits,
         IQueryable<Persistence.Entities.Package> Page
     )> PagePackagesAsync(
@@ -130,44 +131,65 @@ public class SearchService(
         string? packageType,
         int skip,
         int take,
-        CancellationToken ct
+        CancellationToken ct,
+        bool scanMatches = false
     )
     {
         var ordered = packages.OrderBy(package => package.NormalizedId);
         packageType = packageType?.Trim();
-        if (string.IsNullOrEmpty(packageType))
+        if (string.IsNullOrEmpty(packageType) && !scanMatches)
             return (await packages.CountAsync(ct), ordered.Skip(skip).Take(take));
 
         int totalHits = 0;
         var ids = new List<Guid>(take);
-        var candidates = ordered.Select(package => new
+        if (string.IsNullOrEmpty(packageType))
         {
-            package.Id,
-            Versions = eligibleVersions
-                .Where(version => version.PackageId == package.Id)
-                .Select(version => new { version.NormalizedVersion, version.PackageTypes })
-                .ToList(),
-        });
-
-        // NuGet defines a package's type from its latest version after the other filters.
-        await foreach (var candidate in candidates.AsAsyncEnumerable().WithCancellation(ct))
-        {
-            var latest = candidate.Versions.MaxBy(
-                version => NuGetVersion.Parse(version.NormalizedVersion),
-                VersionComparer.VersionRelease
-            )!;
-            if (
-                latest.PackageTypes?.Contains(packageType, StringComparer.OrdinalIgnoreCase) != true
+            await foreach (
+                var id in ordered
+                    .Select(package => package.Id)
+                    .AsAsyncEnumerable()
+                    .WithCancellation(ct)
             )
-                continue;
+                AddMatch(id);
+        }
+        else
+        {
+            var candidates = ordered.Select(package => new
+            {
+                package.Id,
+                Versions = eligibleVersions
+                    .Where(version => version.PackageId == package.Id)
+                    .Select(version => new { version.NormalizedVersion, version.PackageTypes })
+                    .ToList(),
+            });
 
-            if (totalHits >= skip && ids.Count < take)
-                ids.Add(candidate.Id);
-            totalHits++;
+            // NuGet defines a package's type from its latest version after the other filters.
+            await foreach (var candidate in candidates.AsAsyncEnumerable().WithCancellation(ct))
+            {
+                var latest = candidate.Versions.MaxBy(
+                    version => NuGetVersion.Parse(version.NormalizedVersion),
+                    VersionComparer.VersionRelease
+                )!;
+                if (
+                    latest.PackageTypes?.Contains(packageType, StringComparer.OrdinalIgnoreCase)
+                    == true
+                )
+                    AddMatch(candidate.Id);
+            }
         }
 
         var pageIds = ids.ToArray();
-        return (totalHits, ordered.Where(package => pageIds.Contains(package.Id)));
+        var page = MatchingPackages(null, eligibleVersions)
+            .Where(package => pageIds.Contains(package.Id))
+            .OrderBy(package => package.NormalizedId);
+        return (totalHits, page);
+
+        void AddMatch(Guid id)
+        {
+            if (totalHits >= skip && ids.Count < take)
+                ids.Add(id);
+            totalHits++;
+        }
     }
 
     public async Task<AutocompleteResponseDto> AutocompleteAsync(
@@ -242,24 +264,33 @@ public class SearchService(
         bool searchMetadata = false
     )
     {
-        var packages = dbContext
-            .Packages.AsNoTracking()
-            .Where(package => versions.Any(version => version.PackageId == package.Id));
-        return string.IsNullOrEmpty(query)
-            ? packages
-            : packages.Where(package =>
-                package.NormalizedId.Contains(query)
-                || (
-                    searchMetadata
-                    && versions.Any(version =>
-                        version.PackageId == package.Id
-                        && (
-                            version.Description.ToLower().Contains(query)
-                            || (version.Title != null && version.Title.ToLower().Contains(query))
-                            || (version.Tags != null && version.Tags.ToLower().Contains(query))
-                        )
-                    )
-                )
+        var packages = dbContext.Packages.AsNoTracking();
+        if (string.IsNullOrEmpty(query))
+            return packages.Where(package =>
+                versions.Any(version => version.PackageId == package.Id)
             );
+
+        var ids = packages.Where(package =>
+            package.NormalizedId.Contains(query)
+            && versions.Any(version => version.PackageId == package.Id)
+        );
+        if (!searchMetadata)
+            return ids;
+
+        // Compute metadata matches once so SQLite can reuse them for the package lookup.
+        var metadataMatches = versions
+            .Where(version =>
+                version.Description.ToLower().Contains(query)
+                || (version.Title != null && version.Title.ToLower().Contains(query))
+                || (version.Tags != null && version.Tags.ToLower().Contains(query))
+            )
+            .Select(version => version.PackageId);
+        return packages.Where(package =>
+            metadataMatches.Contains(package.Id)
+            || (
+                package.NormalizedId.Contains(query)
+                && versions.Any(version => version.PackageId == package.Id)
+            )
+        );
     }
 }
