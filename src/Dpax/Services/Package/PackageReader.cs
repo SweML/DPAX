@@ -10,9 +10,8 @@ namespace Dpax.Services.Package;
 
 public static class PackageReader
 {
-    private static XDocument ReadManifest(Stream packageStream, long maximumManifestBytes)
+    private static XDocument ReadManifest(ZipArchive archive, long maximumManifestBytes)
     {
-        using var archive = new ZipArchive(packageStream, ZipArchiveMode.Read, leaveOpen: true);
         using var manifestStream = FindManifest(archive, maximumManifestBytes).Open();
         using var limitedManifest = new LimitedReadStream(manifestStream, maximumManifestBytes);
         using var xmlReader = XmlReader.Create(
@@ -72,7 +71,8 @@ public static class PackageReader
     {
         try
         {
-            var metadata = ReadRequiredMetadata(packageStream, maximumManifestBytes);
+            using var archive = new ZipArchive(packageStream, ZipArchiveMode.Read, leaveOpen: true);
+            var metadata = ReadRequiredMetadata(archive, maximumManifestBytes);
             var id = metadata.Element(metadata.Name.Namespace + "id")!.Value.Trim();
             var version = metadata.Element(metadata.Name.Namespace + "version")!.Value.Trim();
 
@@ -121,7 +121,8 @@ public static class PackageReader
         long maximumManifestBytes
     )
     {
-        var metadata = ReadRequiredMetadata(packageStream, maximumManifestBytes);
+        using var archive = new ZipArchive(packageStream, ZipArchiveMode.Read, leaveOpen: true);
+        var metadata = ReadRequiredMetadata(archive, maximumManifestBytes);
         var ns = metadata.Name.Namespace;
         var dependencies = metadata.Element(ns + "dependencies");
         if (dependencies is null)
@@ -165,9 +166,48 @@ public static class PackageReader
         }
     }
 
-    private static XElement ReadRequiredMetadata(Stream packageStream, long maximumManifestBytes)
+    internal static async Task<byte[]?> ReadReadmeAsync(
+        Stream packageStream,
+        long maximumManifestBytes,
+        CancellationToken ct
+    )
     {
-        var manifest = ReadManifest(packageStream, maximumManifestBytes);
+        const int maxReadmeBytes = 1024 * 1024;
+        using var archive = new ZipArchive(packageStream, ZipArchiveMode.Read, leaveOpen: true);
+        var metadata = ReadRequiredMetadata(archive, maximumManifestBytes);
+        string? path = metadata
+            .Element(metadata.Name.Namespace + "readme")
+            ?.Value.Trim()
+            .Replace('\\', '/');
+        if (string.IsNullOrEmpty(path))
+            return null;
+
+        var segments = path.Split('/');
+        if (segments.Any(segment => segment is "" or "." or ".."))
+            return null;
+
+        string escaped = string.Join('/', segments.Select(Uri.EscapeDataString));
+        var entry = archive.GetEntry(path) ?? archive.GetEntry(escaped);
+        if (entry is null || entry.Length > maxReadmeBytes)
+            return null;
+
+        using var stream = entry.Open();
+        using var limitedReadme = new LimitedReadStream(stream, maxReadmeBytes);
+        using var result = new MemoryStream();
+        try
+        {
+            await limitedReadme.CopyToAsync(result, ct);
+            return result.ToArray();
+        }
+        catch (ReadLimitExceededException)
+        {
+            return null;
+        }
+    }
+
+    private static XElement ReadRequiredMetadata(ZipArchive archive, long maximumManifestBytes)
+    {
+        var manifest = ReadManifest(archive, maximumManifestBytes);
 
         var root = manifest.Root ?? throw new InvalidDataException("Manifest is empty.");
 

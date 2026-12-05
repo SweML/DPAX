@@ -82,6 +82,56 @@ public sealed class PublishPackageTests : IDisposable
     }
 
     [Fact]
+    public async Task Readme_UsesAdvertisedTemplateAndServesUnlistedPackages()
+    {
+        const string manifest = """
+            <package><metadata>
+              <id>Example</id><version>1.0.0+build</version><readme>docs/Getting Started.md</readme>
+            </metadata></package>
+            """;
+        const string markdown = "# Example\n\n<script>ignored</script>";
+        using var upload = CreateUpload(
+            CreatePackage(manifest, ("docs/Getting%20Started.md", markdown))
+        );
+        using var published = await _client.PutAsync("/v3/package", upload, Ct);
+        Assert.Equal(HttpStatusCode.Created, published.StatusCode);
+        using var unlisted = await _client.DeleteAsync("/v3/package/example/1.0.0", Ct);
+        Assert.Equal(HttpStatusCode.NoContent, unlisted.StatusCode);
+
+        var index = await _client.GetFromJsonAsync<ServiceIndexDto>("/v3/index.json", Ct);
+        Assert.NotNull(index);
+        var template = Assert.Single(index.Resources, resource =>
+            resource.Type == "ReadmeUriTemplate/6.13.0"
+        );
+        var url = template.Id.Replace("{lower_id}", "example").Replace("{lower_version}", "1.0.0");
+        using var readme = await _client.GetAsync(url, Ct);
+        Assert.Equal(HttpStatusCode.OK, readme.StatusCode);
+        Assert.Equal("text/plain", readme.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("nosniff", Assert.Single(readme.Headers.GetValues("X-Content-Type-Options")));
+        Assert.Equal(markdown, await readme.Content.ReadAsStringAsync(Ct));
+        Assert.Equal(
+            0,
+            await _database.PackageVersions.Select(version => version.DownloadCount).SingleAsync(Ct)
+        );
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("missing.md")]
+    [InlineData("../readme.md")]
+    public async Task Readme_WithoutAValidEmbeddedFile_ReturnsNotFound(string readme)
+    {
+        string manifest =
+            $"<package><metadata><id>Example</id><version>1.0.0</version><readme>{readme}</readme></metadata></package>";
+        using var upload = CreateUpload(CreatePackage(manifest, ("../readme.md", "ignored")));
+        using var published = await _client.PutAsync("/v3/package", upload, Ct);
+        Assert.Equal(HttpStatusCode.Created, published.StatusCode);
+
+        using var response = await _client.GetAsync("/v3/flatcontainer/example/1.0.0/readme", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Publish_WithNoConfiguredKey_DeniesWrites()
     {
         using var factory = _factory.WithWebHostBuilder(builder =>
@@ -880,25 +930,34 @@ public sealed class PublishPackageTests : IDisposable
         return body;
     }
 
-    private static byte[] CreatePackage(string? manifest = null)
+    private static byte[] CreatePackage(
+        string? manifest = null,
+        params (string Path, string Content)[] entries
+    )
     {
         using var package = new MemoryStream();
         using (var archive = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
         {
-            using var writer = new StreamWriter(archive.CreateEntry("Example.nuspec").Open());
-            writer.Write(
-                manifest
-                    ?? """
-                    <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
-                      <metadata>
-                        <id>Example</id>
-                        <version>1.0.0</version>
-                        <authors>Dpax</authors>
-                        <description>Test package.</description>
-                      </metadata>
-                    </package>
-                    """
-            );
+            using (var writer = new StreamWriter(archive.CreateEntry("Example.nuspec").Open()))
+                writer.Write(
+                    manifest
+                        ?? """
+                        <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+                          <metadata>
+                            <id>Example</id>
+                            <version>1.0.0</version>
+                            <authors>Dpax</authors>
+                            <description>Test package.</description>
+                          </metadata>
+                        </package>
+                        """
+                );
+
+            foreach (var entry in entries)
+            {
+                using var writer = new StreamWriter(archive.CreateEntry(entry.Path).Open());
+                writer.Write(entry.Content);
+            }
         }
         return package.ToArray();
     }
