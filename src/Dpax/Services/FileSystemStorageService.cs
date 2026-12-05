@@ -2,12 +2,27 @@ namespace Dpax.Services;
 
 public class FileSystemStorageService(
     ILogger<FileSystemStorageService> logger,
-    string? rootPath = null
+    string rootPath
 ) : IStorageService
 {
-    private readonly string _anchoredPath = Path.GetFullPath(rootPath ?? AppContext.BaseDirectory);
+    private readonly string _rootPath = Path.GetFullPath(rootPath);
 
-    public Task<Stream?> GetObject(string objectPath, CancellationToken cancellationToken = default)
+    public Task DeleteObjectAsync(string objectPath, CancellationToken cancellationToken = default)
+    {
+        string path = ResolvePath(objectPath);
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            File.Delete(path);
+        }
+        catch (DirectoryNotFoundException)
+        {
+            // Deleting a missing object is successful even when its parent is absent.
+        }
+        return Task.CompletedTask;
+    }
+
+    public Task<Stream?> GetObjectAsync(string objectPath, CancellationToken cancellationToken = default)
     {
         string path = ResolvePath(objectPath);
         cancellationToken.ThrowIfCancellationRequested();
@@ -37,13 +52,47 @@ public class FileSystemStorageService(
         }
     }
 
-    public async Task StoreObject(
-        string filePath,
+    public Task RenameObjectAsync(
+        string sourcePath, string destinationPath, CancellationToken cancellationToken = default)
+    {
+        string oldPath = ResolvePath(sourcePath);
+        string newPath = ResolvePath(destinationPath);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        Directory.CreateDirectory(Path.GetDirectoryName(newPath)!);
+
+        try
+        {
+            // File.Move's Unix existence check and rename can race and overwrite another writer.
+            // Creating a hard link claims the destination atomically without replacing it.
+            File.CreateHardLink(newPath, oldPath);
+        }
+        catch (IOException ex) when (IsAlreadyExistsError(ex))
+        {
+            throw new ObjectAlreadyExistsException(destinationPath, ex);
+        }
+
+        File.Delete(oldPath);
+
+        return Task.CompletedTask;
+    }
+
+    private static bool IsAlreadyExistsError(IOException exception)
+    {
+        // Use the actual OS error, rather than treating every failed move as a conflict.
+        return OperatingSystem.IsWindows()
+            ? (exception.HResult & 0xFFFF) is 80 or 183 // ERROR_FILE_EXISTS / ERROR_ALREADY_EXISTS
+            : exception.HResult == 17; // EEXIST on Unix
+    }
+
+    public async Task StoreObjectAsync(
+        string objectPath,
         Stream stream,
         CancellationToken cancellationToken = default
     )
     {
-        string path = ResolvePath(filePath);
+        string path = ResolvePath(objectPath);
         ArgumentNullException.ThrowIfNull(stream);
         if (!stream.CanRead)
         {
@@ -53,7 +102,7 @@ public class FileSystemStorageService(
 
         if (File.Exists(path))
         {
-            throw new IOException("An object already exists at the specified path.");
+            throw new ObjectAlreadyExistsException(objectPath);
         }
 
         string directory = Path.GetDirectoryName(path)!;
@@ -81,8 +130,15 @@ public class FileSystemStorageService(
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            // Reserves the path by creating a link.
-            File.CreateHardLink(path, temporaryPath);
+            // Publish the completed file without overwriting a competing writer.
+            try
+            {
+                File.CreateHardLink(path, temporaryPath);
+            }
+            catch (IOException ex) when (IsAlreadyExistsError(ex))
+            {
+                throw new ObjectAlreadyExistsException(objectPath, ex);
+            }
         }
         finally
         {
@@ -113,9 +169,9 @@ public class FileSystemStorageService(
             throw new ArgumentException("Object path must be relative.", nameof(filePath));
         }
 
-        string fullPath = Path.GetFullPath(filePath, _anchoredPath);
+        string fullPath = Path.GetFullPath(filePath, _rootPath);
 
-        string relativePath = Path.GetRelativePath(_anchoredPath, fullPath);
+        string relativePath = Path.GetRelativePath(_rootPath, fullPath);
 
         if (
             relativePath == "."

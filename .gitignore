@@ -6,6 +6,9 @@
 # dotenv files
 .env
 
+# Local feed storage
+/src/Dpax/data/
+
 # User-specific files
 *.rsuser
 *.suo

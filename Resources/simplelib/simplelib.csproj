@@ -1,0 +1,21 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PackageId>Dpax.SimpleLib</PackageId>
+    <PackageVersion>1.0.0</PackageVersion>
+    <Title>Simple Library</Title>
+    <Authors>Dpax</Authors>
+    <Description>A sample library for testing package publishing.</Description>
+    <PackageTags>dpax;testing;sample</PackageTags>
+    <PackageReleaseNotes>Initial test release.</PackageReleaseNotes>
+    <PackageProjectUrl>https://example.com/simplelib</PackageProjectUrl>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://example.com/simplelib.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+
+</Project>

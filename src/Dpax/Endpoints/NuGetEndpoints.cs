@@ -7,14 +7,24 @@ public static class NuGetEndpoints
         var group = endpoints.MapGroup("/v3");
 
         group.MapGet("/index.json", NuGetHandlers.ServiceIndex);
+
         group
             .MapGet("/search", NuGetHandlers.Search)
             .WithMetadata([
-                new NuGetResourceMetadata("SearchQueryService", "/search"),
-                new NuGetResourceMetadata("SearchQueryService/3.0.0-beta", "/search"),
-                new NuGetResourceMetadata("SearchQueryService/3.0.0-rc", "/search"),
-                new NuGetResourceMetadata("SearchQueryService/3.5.0", "/search"),
+                new NuGetResourceMetadata("SearchQueryService", "/v3/search"),
+                new NuGetResourceMetadata("SearchQueryService/3.0.0-beta", "/v3/search"),
+                new NuGetResourceMetadata("SearchQueryService/3.0.0-rc", "/v3/search"),
+                new NuGetResourceMetadata("SearchQueryService/3.5.0", "/v3/search"),
             ]);
+
+        group
+            .MapPut("/package", NuGetHandlers.PublishPackage)
+            .Produces(StatusCodes.Status201Created)
+            .Produces<string>(StatusCodes.Status400BadRequest)
+            .Produces<string>(StatusCodes.Status409Conflict)
+            .Produces(StatusCodes.Status413PayloadTooLarge)
+            .Produces(StatusCodes.Status415UnsupportedMediaType)
+            .WithMetadata(new NuGetResourceMetadata("PackagePublish/2.0.0", "/v3/package"));
 
         return group;
     }

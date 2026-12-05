@@ -1,6 +1,15 @@
+using System.Diagnostics.CodeAnalysis;
+using Dpax.Configuration;
 using Dpax.Dtos;
 using Dpax.Extensions;
+using Dpax.IO;
+using Dpax.Results;
 using Dpax.Services;
+using Dpax.Services.Package;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
 
 namespace Dpax.Endpoints;
 
@@ -19,7 +28,7 @@ public static class NuGetHandlers
         return TypedResults.Ok(serviceIndex);
     }
 
-    internal static async Task<IResult> Search([AsParameters] SearchRequestDto searchRequestDto)
+    internal static IResult Search([AsParameters] SearchRequestDto searchRequestDto)
     {
         if (searchRequestDto.Q != null && searchRequestDto.Q.Contains("test"))
         {
@@ -37,5 +46,102 @@ public static class NuGetHandlers
         }
 
         return TypedResults.Ok(new SearchResponseDto());
+    }
+
+    internal static async Task<IResult> PublishPackage(
+        HttpRequest request,
+        PackageService packageService,
+        IOptions<PackageOptions> options,
+        CancellationToken ct
+    )
+    {
+        if (!RequestHasMultiPartFormData(request, out var contentType))
+        {
+            return TypedResults.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+        }
+
+        var boundary = HeaderUtilities.RemoveQuotes(contentType.Boundary).Value;
+
+        if (string.IsNullOrWhiteSpace(boundary))
+        {
+            return TypedResults.BadRequest("Missing multipart boundary.");
+        }
+
+        var limits = options.Value;
+        if (boundary.Length > limits.MaxBoundaryLength)
+            return TypedResults.BadRequest($"Multipart boundary exceeds {limits.MaxBoundaryLength} characters.");
+
+        if (request.ContentLength > limits.MaxRequestBytes)
+            return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
+
+        var requestSizeFeature = request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
+        if (requestSizeFeature is { IsReadOnly: false })
+            requestSizeFeature.MaxRequestBodySize = limits.MaxRequestBytes;
+
+        using var requestBody = new LimitedReadStream(request.Body, limits.MaxRequestBytes);
+        var multipartReader = new MultipartReader(boundary, requestBody);
+        MultipartSection? packageSection;
+        try
+        {
+            packageSection = await multipartReader.ReadNextSectionAsync(ct);
+        }
+        catch (ReadLimitExceededException)
+        {
+            return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
+        }
+        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException)
+        {
+            return TypedResults.BadRequest("Invalid multipart request.");
+        }
+
+        if (packageSection is null)
+        {
+            return TypedResults.BadRequest("Missing package.");
+        }
+
+        // Classify errors from reading the HTTP body separately from storage I/O errors.
+        using var packageStream = new PackageUploadStream(packageSection.Body);
+        Result<PackageIdentity, PublishError> result;
+        try
+        {
+            result = await packageService.UploadPackageAsync(packageStream, ct);
+        }
+        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
+        }
+        catch (InvalidDataException)
+        {
+            return TypedResults.BadRequest("Invalid multipart package content.");
+        }
+
+        return result switch
+        {
+            Success<PackageIdentity> => TypedResults.Created(),
+            Failure<PublishError> failure => failure.Error switch
+            {
+                InvalidPackage invalid => TypedResults.BadRequest(invalid.Message),
+                PackageAlreadyExists duplicate => TypedResults.Conflict(
+                    $"Package '{duplicate.Id}' version '{duplicate.Version}' already exists."),
+                PackageTooLarge => TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge),
+            },
+        };
+    }
+
+    private static bool RequestHasMultiPartFormData(
+        HttpRequest request,
+        [NotNullWhen(true)] out MediaTypeHeaderValue? contentType
+    )
+    {
+        return MediaTypeHeaderValue.TryParse(request.ContentType, out contentType)
+            && string.Equals(
+                contentType.MediaType.Value,
+                "multipart/form-data",
+                StringComparison.OrdinalIgnoreCase
+            );
     }
 }
