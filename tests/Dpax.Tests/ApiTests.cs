@@ -7,10 +7,12 @@ namespace Dpax.Tests;
 
 public class ApiTests : IClassFixture<WebApplicationFactory<Program>>
 {
+    private readonly WebApplicationFactory<Program> _factory;
     private readonly HttpClient _client;
 
     public ApiTests(WebApplicationFactory<Program> factory)
     {
+        _factory = factory;
         _client = factory.CreateClient();
     }
 
@@ -64,6 +66,54 @@ public class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Contains(serviceIndex.Resources, resource =>
             resource.Type == "PackagePublish/2.0.0"
             && resource.Id.EndsWith("/v3/package", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(serviceIndex.Resources, resource =>
+            resource.Type.StartsWith("PackageDetailsUriTemplate", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(serviceIndex.Resources, resource =>
+            resource.Type.StartsWith("ReportAbuseUriTemplate", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public async Task ServiceIndex_PreservesConfiguredWebLinkTemplates()
+    {
+        const string details = "https://packages.example.test/{id}/{version}";
+        const string report = "https://packages.example.test/{id}/{version}/report";
+        using var factory = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("FeedLinks:PackageDetails", details);
+            builder.UseSetting("FeedLinks:ReportAbuse", report);
+        });
+        using var client = factory.CreateClient();
+        var result = await client.GetFromJsonAsync<ServiceIndexDto>(
+            "/v3/index.json",
+            TestContext.Current.CancellationToken
+        );
+        Assert.NotNull(result);
+        Assert.Equal(
+            details,
+            Assert
+                .Single(result.Resources, resource =>
+                    resource.Type == "PackageDetailsUriTemplate/5.1.0"
+                )
+                .Id
+        );
+        Assert.Equal(
+            report,
+            Assert
+                .Single(result.Resources, resource =>
+                    resource.Type == "ReportAbuseUriTemplate/3.0.0-beta"
+                )
+                .Id
+        );
+        Assert.Equal(
+            report,
+            Assert
+                .Single(result.Resources, resource =>
+                    resource.Type == "ReportAbuseUriTemplate/3.0.0-rc"
+                )
+                .Id
         );
     }
 }

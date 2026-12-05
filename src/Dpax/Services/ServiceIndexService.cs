@@ -1,9 +1,14 @@
+using Dpax.Configuration;
 using Dpax.Dtos;
 using Dpax.Endpoints;
+using Microsoft.Extensions.Options;
 
 namespace Dpax.Services;
 
-public class ServiceIndexService(EndpointDataSource endpointDataSource)
+public class ServiceIndexService(
+    EndpointDataSource endpointDataSource,
+    IOptions<FeedLinkOptions> feedLinks
+)
 {
     private readonly Lazy<NuGetResourceMetadata[]> _resources = new(() =>
         endpointDataSource
@@ -16,7 +21,7 @@ public class ServiceIndexService(EndpointDataSource endpointDataSource)
 
     public List<IndexResourceDto> IndexResources(string hostUrl)
     {
-        return _resources
+        var resources = _resources
             .Value.Select(resource => new IndexResourceDto()
             {
                 Id = $"{hostUrl}{resource.RelativePath}",
@@ -24,5 +29,28 @@ public class ServiceIndexService(EndpointDataSource endpointDataSource)
                 Comment = resource.Comment,
             })
             .ToList();
+
+        var links = feedLinks.Value;
+        if (!string.IsNullOrWhiteSpace(links.PackageDetails))
+            resources.Add(
+                new IndexResourceDto
+                {
+                    Id = links.PackageDetails.Trim(),
+                    Type = "PackageDetailsUriTemplate/5.1.0",
+                }
+            );
+
+        if (!string.IsNullOrWhiteSpace(links.ReportAbuse))
+        {
+            string url = links.ReportAbuse.Trim();
+            resources.Add(
+                new IndexResourceDto { Id = url, Type = "ReportAbuseUriTemplate/3.0.0-beta" }
+            );
+            resources.Add(
+                new IndexResourceDto { Id = url, Type = "ReportAbuseUriTemplate/3.0.0-rc" }
+            );
+        }
+
+        return resources;
     }
 }

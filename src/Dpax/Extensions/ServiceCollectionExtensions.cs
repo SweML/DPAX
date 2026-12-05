@@ -51,6 +51,18 @@ public static class ServiceCollectionExtensions
             .ValidateOnStart();
 
         services.AddSingleton<IdentificationMiddleware>();
+        services
+            .AddOptions<FeedLinkOptions>()
+            .BindConfiguration(FeedLinkOptions.SectionName)
+            .Validate(
+                options => IsWebLink(options.PackageDetails, requireHttps: true),
+                "FeedLinks:PackageDetails must be an absolute HTTPS URL."
+            )
+            .Validate(
+                options => IsWebLink(options.ReportAbuse, requireHttps: false),
+                "FeedLinks:ReportAbuse must be an absolute HTTP or HTTPS URL."
+            )
+            .ValidateOnStart();
         services.AddSingleton<ServiceIndexService>();
         services.AddSingleton<IStorageService>(provider =>
         {
@@ -71,4 +83,14 @@ public static class ServiceCollectionExtensions
 
         return services;
     }
+
+    private static bool IsWebLink(string? value, bool requireHttps) =>
+        string.IsNullOrWhiteSpace(value)
+        || (
+            Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri)
+            && (
+                uri.Scheme == Uri.UriSchemeHttps
+                || (!requireHttps && uri.Scheme == Uri.UriSchemeHttp)
+            )
+        );
 }
