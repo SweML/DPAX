@@ -40,7 +40,7 @@ public class SearchService(
             searchRequestDto.Prerelease,
             searchRequestDto.SemVerLevel
         );
-        var candidatePackages = MatchingPackages(query, eligibleVersions);
+        var candidatePackages = MatchingPackages(query, eligibleVersions, searchMetadata: true);
 
         var (totalHits, page) = await PagePackagesAsync(
             candidatePackages,
@@ -238,7 +238,8 @@ public class SearchService(
 
     private IQueryable<Persistence.Entities.Package> MatchingPackages(
         string? query,
-        IQueryable<PackageVersion> versions
+        IQueryable<PackageVersion> versions,
+        bool searchMetadata = false
     )
     {
         var packages = dbContext
@@ -246,6 +247,19 @@ public class SearchService(
             .Where(package => versions.Any(version => version.PackageId == package.Id));
         return string.IsNullOrEmpty(query)
             ? packages
-            : packages.Where(package => package.NormalizedId.Contains(query));
+            : packages.Where(package =>
+                package.NormalizedId.Contains(query)
+                || (
+                    searchMetadata
+                    && versions.Any(version =>
+                        version.PackageId == package.Id
+                        && (
+                            version.Description.ToLower().Contains(query)
+                            || (version.Title != null && version.Title.ToLower().Contains(query))
+                            || (version.Tags != null && version.Tags.ToLower().Contains(query))
+                        )
+                    )
+                )
+            );
     }
 }
