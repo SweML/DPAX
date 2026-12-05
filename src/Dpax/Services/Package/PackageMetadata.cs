@@ -7,5 +7,6 @@ public sealed record PackageMetadata(
     string Description,
     string? Title,
     string? Tags,
-    string? ProjectUrl
+    string? ProjectUrl,
+    string[] PackageTypes
 );

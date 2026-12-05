@@ -17,6 +17,48 @@ public class PackageService(
     DpaxDbContext database
 )
 {
+    public async Task BackfillPackageTypesAsync(CancellationToken ct)
+    {
+        var legacyVersions = await database
+            .PackageVersions.Where(version => version.PackageTypes == null)
+            .Select(version => new
+            {
+                version.Id,
+                version.Package.NormalizedId,
+                version.NormalizedVersion,
+            })
+            .ToListAsync(ct);
+
+        foreach (var version in legacyVersions)
+        {
+            var identity = new PackageIdentity(version.NormalizedId, version.NormalizedVersion);
+            await using var stream = await storageService.GetObjectAsync(identity.StoragePath, ct);
+            if (
+                stream is null
+                || PackageReader.ReadMetadata(stream, options.Value.MaxManifestBytes)
+                    is not Success<PackageMetadata> metadata
+            )
+            {
+                logger.LogWarning(
+                    "Could not read package types from {PackageId} {Version}.",
+                    identity.Id,
+                    identity.Version
+                );
+                continue;
+            }
+
+            var packageTypes = metadata.Value.PackageTypes;
+            await database
+                .PackageVersions.Where(entry =>
+                    entry.Id == version.Id && entry.PackageTypes == null
+                )
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(entry => entry.PackageTypes, packageTypes),
+                    ct
+                );
+        }
+    }
+
     public async Task<bool> SetListingAsync(
         PackageIdentity identity,
         bool listed,
@@ -148,6 +190,7 @@ public class PackageService(
                 Title = metadata.Title,
                 Tags = metadata.Tags,
                 ProjectUrl = metadata.ProjectUrl,
+                PackageTypes = metadata.PackageTypes,
                 PackageSizeBytes = packageSizeBytes,
             }
         );

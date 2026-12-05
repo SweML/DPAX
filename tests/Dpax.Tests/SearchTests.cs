@@ -51,6 +51,40 @@ public sealed class SearchTests : IDisposable
         Assert.Equal($"Description {latest}", result.Data[0].Description);
     }
 
+    [Fact]
+    public async Task Search_PackageTypeUsesLatestEligibleVersionAndFiltersBeforePaging()
+    {
+        var mixed = CreatePackage(
+            "Ambiguous",
+            ("1.0.0", true),
+            ("2.0.0", true),
+            ("3.0.0-beta", true)
+        );
+        mixed.Versions.First().PackageTypes = ["DotnetTool"];
+        mixed.Versions.Last().PackageTypes = ["DotnetTool"];
+        var first = CreatePackage("First.Tool", ("1.0.0", true));
+        first.Versions.Single().PackageTypes = ["DotnetTool", "Custom"];
+        var second = CreatePackage("Second.Tool", ("1.0.0", true));
+        second.Versions.Single().PackageTypes = ["DotnetTool"];
+        await SeedAsync(mixed, first, second);
+
+        var stable = await SearchAsync("?packageType=dOtNeTtOoL&skip=1&take=1");
+        Assert.Equal(2, stable.TotalHits);
+        Assert.Equal("Second.Tool", Assert.Single(stable.Data).Id);
+
+        var preview = await SearchAsync("?packageType=dotnettool&prerelease=true");
+        Assert.Equal(3, preview.TotalHits);
+        Assert.Equal("3.0.0-beta", preview.Data[0].Version);
+        Assert.Equal(
+            ["DotnetTool", "Custom"],
+            preview.Data[1].PackageTypes.Select(type => type.Name)
+        );
+
+        var dependency = await SearchAsync("?packageType=Dependency");
+        Assert.Equal("Ambiguous", Assert.Single(dependency.Data).Id);
+        Assert.Empty((await SearchAsync("?packageType=Missing")).Data);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("?q=")]
