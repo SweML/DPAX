@@ -49,7 +49,8 @@ public static class NuGetHandlers
         var searchResponse = await searchService.SearchPackagesAsync(
             searchRequestDto,
             ct,
-            http.HostUrl() + PackageReadEndpoints.RegistrationPath
+            http.HostUrl() + PackageReadEndpoints.RegistrationPath,
+            http.HostUrl() + PackageReadEndpoints.ContentPath
         );
 
         return TypedResults.Ok(searchResponse);

@@ -20,7 +20,8 @@ public class SearchService(
     public async Task<SearchResponseDto> SearchPackagesAsync(
         SearchRequestDto searchRequestDto,
         CancellationToken ct,
-        string? registrationBaseUrl = null
+        string? registrationBaseUrl = null,
+        string? contentBaseUrl = null
     )
     {
         ArgumentOutOfRangeException.ThrowIfNegative(
@@ -80,6 +81,18 @@ public class SearchService(
                     Description = latest.Entry.Description,
                     Title = latest.Entry.Title,
                     ProjectUrl = latest.Entry.ProjectUrl,
+                    IconUrl = PackageAssetLinks.Resolve(
+                        latest.Entry.IconLink,
+                        contentBaseUrl,
+                        package.NormalizedId,
+                        latest.Entry.NormalizedVersion
+                    ),
+                    LicenseUrl = PackageAssetLinks.Resolve(
+                        latest.Entry.LicenseLink,
+                        contentBaseUrl,
+                        package.NormalizedId,
+                        latest.Entry.NormalizedVersion
+                    ),
                     Registration = registration + "index.json",
                     Owners = owners,
                     Versions = versions

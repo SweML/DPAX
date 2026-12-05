@@ -14,6 +14,10 @@ public sealed record SearchResultDto
 
     public string? ProjectUrl { get; init; }
 
+    public string? IconUrl { get; init; }
+
+    public string? LicenseUrl { get; init; }
+
     public IReadOnlyList<string> Authors { get; init; } = [];
 
     public IReadOnlyList<string> Owners { get; init; } = [];

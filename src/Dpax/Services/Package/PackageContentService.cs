@@ -41,12 +41,21 @@ public sealed class PackageContentService(
             );
     }
 
-    public async Task<byte[]?> GetReadmeAsync(PackageIdentity identity, CancellationToken ct)
+    public async Task<byte[]?> GetEmbeddedFileAsync(
+        PackageIdentity identity,
+        string elementName,
+        CancellationToken ct
+    )
     {
         await using var stream = await OpenPackageAsync(identity, countDownload: false, ct);
         return stream is null
             ? null
-            : await PackageReader.ReadReadmeAsync(stream, options.Value.MaxManifestBytes, ct);
+            : await PackageReader.ReadEmbeddedFileAsync(
+                stream,
+                options.Value.MaxManifestBytes,
+                elementName,
+                ct
+            );
     }
 
     // The caller owns the returned stream.
