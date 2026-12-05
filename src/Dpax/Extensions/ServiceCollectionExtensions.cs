@@ -81,6 +81,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PackageRegistrationService>();
         services.AddScoped<PackageContentService>();
         services.AddScoped<SearchService>();
+        services.AddScoped<CatalogService>();
 
         return services;
     }

@@ -46,6 +46,10 @@ public sealed class DpaxDbContextTests
         Assert.Equal(versionId, version.Id);
         Assert.Equal("Existing package.", version.Description);
         Assert.Equal(0L, version.DownloadCount);
+        var catalogEvent = await database.CatalogEvents.SingleAsync(ct);
+        Assert.Equal(versionId, catalogEvent.PackageVersionId);
+        Assert.True(catalogEvent.Listed);
+        Assert.Equal(1, catalogEvent.Sequence);
 
         version.DownloadCount = 4_000_000_000L;
         await database.SaveChangesAsync(ct);

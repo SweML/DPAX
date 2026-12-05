@@ -66,16 +66,26 @@ public class PackageService(
     )
     {
         string normalizedId = identity.Id.ToLowerInvariant();
-        int affected = await database
-            .PackageVersions.Where(version =>
+        await using var transaction = await database.Database.BeginTransactionAsync(ct);
+        var version = await database.PackageVersions.SingleOrDefaultAsync(
+            version =>
                 version.Package.NormalizedId == normalizedId
-                && version.NormalizedVersion == identity.Version
-            )
-            .ExecuteUpdateAsync(
-                setters => setters.SetProperty(version => version.IsListed, listed),
-                ct
-            );
-        return affected != 0;
+                && version.NormalizedVersion == identity.Version,
+            ct
+        );
+        if (version is null)
+            return false;
+        if (version.IsListed == listed)
+            return true;
+
+        version.IsListed = listed;
+        DateTimeOffset published = listed
+            ? DateTimeOffset.UtcNow
+            : new(1900, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        await AppendCatalogEventAsync(version, published, ct);
+        await database.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return true;
     }
 
     public Task<Result<PackageIdentity, PublishError>> UploadPackageAsync(
@@ -222,22 +232,22 @@ public class PackageService(
             DisplayId = identity.Id,
         };
 
-        database.PackageVersions.Add(
-            new PackageVersion
-            {
-                Package = package,
-                Version = metadata.Version,
-                NormalizedVersion = identity.Version,
-                IsPrerelease = NuGetVersion.Parse(identity.Version).IsPrerelease,
-                Authors = metadata.Authors,
-                Description = metadata.Description,
-                Title = metadata.Title,
-                Tags = metadata.Tags,
-                ProjectUrl = metadata.ProjectUrl,
-                PackageTypes = metadata.PackageTypes,
-                PackageSizeBytes = packageSizeBytes,
-            }
-        );
+        var version = new PackageVersion
+        {
+            Package = package,
+            Version = metadata.Version,
+            NormalizedVersion = identity.Version,
+            IsPrerelease = NuGetVersion.Parse(identity.Version).IsPrerelease,
+            Authors = metadata.Authors,
+            Description = metadata.Description,
+            Title = metadata.Title,
+            Tags = metadata.Tags,
+            ProjectUrl = metadata.ProjectUrl,
+            PackageTypes = metadata.PackageTypes,
+            PackageSizeBytes = packageSizeBytes,
+        };
+        database.PackageVersions.Add(version);
+        await AppendCatalogEventAsync(version, version.PublishedAtUtc, cancellationToken);
         await database.SaveChangesAsync(cancellationToken);
 
         bool filePublished = false;
@@ -266,6 +276,32 @@ public class PackageService(
         }
 
         return new Success<PackageIdentity>(identity);
+    }
+
+    private async Task AppendCatalogEventAsync(
+        PackageVersion version,
+        DateTimeOffset published,
+        CancellationToken ct
+    )
+    {
+        // The SQLite write transaction serializes catalog commits with package updates.
+        var previous = await database
+            .CatalogEvents.OrderByDescending(entry => entry.Sequence)
+            .Select(entry => new { entry.Sequence, entry.CommittedAtUtcTicks })
+            .FirstOrDefaultAsync(ct);
+        database.CatalogEvents.Add(
+            new CatalogEvent
+            {
+                PackageVersionId = version.Id,
+                Sequence = (previous?.Sequence ?? 0) + 1,
+                CommittedAtUtcTicks = Math.Max(
+                    DateTimeOffset.UtcNow.UtcTicks,
+                    (previous?.CommittedAtUtcTicks ?? 0) + 1
+                ),
+                PublishedAtUtcTicks = published.UtcTicks,
+                Listed = version.IsListed,
+            }
+        );
     }
 
     private async Task TryDeleteObjectAsync(string objectPath)

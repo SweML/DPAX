@@ -10,6 +10,7 @@ public static class NuGetEndpoints
 
         group.MapGet("/index.json", NuGetHandlers.ServiceIndex);
         PackageReadEndpoints.Map(group);
+        CatalogEndpoints.Map(group);
         VulnerabilityEndpoints.Map(
             group,
             endpoints.ServiceProvider.GetRequiredService<VulnerabilityFeed>()

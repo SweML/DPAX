@@ -15,12 +15,42 @@ partial class DpaxDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261205141939_AddPackageTypes";
+    public override string LastMigrationId => "20261205144757_AddPackageCatalog";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder.HasAnnotation("ProductVersion", "11.0.0");
+
+        modelBuilder.Entity("Dpax.Persistence.Entities.CatalogEvent", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("CommittedAtUtcTicks")
+                    .HasColumnType("INTEGER");
+
+                b.Property<bool>("Listed")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("PackageVersionId")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("PublishedAtUtcTicks")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("Sequence")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("PackageVersionId");
+
+                b.HasIndex("Sequence")
+                    .IsUnique();
+
+                b.ToTable("CatalogEvents");
+            });
 
         modelBuilder.Entity("Dpax.Persistence.Entities.Package", b =>
             {
@@ -109,6 +139,17 @@ partial class DpaxDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("PackageId", "IsListed", "IsPrerelease");
 
                 b.ToTable("PackageVersions");
+            });
+
+        modelBuilder.Entity("Dpax.Persistence.Entities.CatalogEvent", b =>
+            {
+                b.HasOne("Dpax.Persistence.Entities.PackageVersion", "PackageVersion")
+                    .WithMany()
+                    .HasForeignKey("PackageVersionId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("PackageVersion");
             });
 
         modelBuilder.Entity("Dpax.Persistence.Entities.PackageVersion", b =>
