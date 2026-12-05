@@ -62,6 +62,8 @@ public static class ServiceCollectionExtensions
                 storageRoot
             );
         });
+        services.AddOptions<PublishingOptions>().BindConfiguration(PublishingOptions.SectionName);
+        services.AddSingleton<PackageWriteAuthorizer>();
         services.AddScoped<PackageService>();
         services.AddScoped<PackageRegistrationService>();
         services.AddScoped<PackageContentService>();

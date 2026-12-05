@@ -17,6 +17,25 @@ public class PackageService(
     DpaxDbContext database
 )
 {
+    public async Task<bool> SetListingAsync(
+        PackageIdentity identity,
+        bool listed,
+        CancellationToken ct
+    )
+    {
+        string normalizedId = identity.Id.ToLowerInvariant();
+        int affected = await database
+            .PackageVersions.Where(version =>
+                version.Package.NormalizedId == normalizedId
+                && version.NormalizedVersion == identity.Version
+            )
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(version => version.IsListed, listed),
+                ct
+            );
+        return affected != 0;
+    }
+
     public async Task<Result<PackageIdentity, PublishError>> UploadPackageAsync(
         Stream packageStream,
         CancellationToken cancellationToken = default

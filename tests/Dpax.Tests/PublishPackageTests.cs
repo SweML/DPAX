@@ -22,6 +22,8 @@ namespace Dpax.Tests;
 
 public sealed class PublishPackageTests : IDisposable
 {
+    private const string ApiKey = "test-publishing-key";
+    private const string ApiKeyHeader = "X-NuGet-ApiKey";
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory(
         "Dpax.Publish.Tests."
     );
@@ -48,15 +50,59 @@ public sealed class PublishPackageTests : IDisposable
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseSetting("ConnectionStrings:Dpax", _connectionString);
+            builder.UseSetting("Publishing:ApiKey", ApiKey);
             builder.ConfigureServices(services =>
             {
                 services.RemoveAll<IStorageService>();
                 services.AddSingleton<IStorageService>(_storage);
             });
         });
-        _client = _factory.CreateClient(
-            new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") }
+        _client = CreateHttpsClient(_factory);
+    }
+
+    [Theory]
+    [InlineData("PUT", "/v3/package", null)]
+    [InlineData("PUT", "/v3/package", "invalid")]
+    [InlineData("DELETE", "/v3/package/example/1.0.0", null)]
+    [InlineData("DELETE", "/v3/package/example/1.0.0", "invalid")]
+    [InlineData("POST", "/v3/package/example/1.0.0", null)]
+    [InlineData("POST", "/v3/package/example/1.0.0", "invalid")]
+    public async Task PackageWrite_RequiresValidKey(string method, string path, string? key)
+    {
+        _client.DefaultRequestHeaders.Remove(ApiKeyHeader);
+        using var request = new HttpRequestMessage(new HttpMethod(method), path);
+        if (key is not null)
+            request.Headers.Add(ApiKeyHeader, key);
+
+        using var response = await _client.SendAsync(request, Ct);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Empty(StoredFiles);
+    }
+
+    [Fact]
+    public async Task Publish_WithNoConfiguredKey_DeniesWrites()
+    {
+        using var factory = _factory.WithWebHostBuilder(builder =>
+            builder.UseSetting("Publishing:ApiKey", "")
         );
+        using var client = CreateHttpsClient(factory);
+        using var body = CreateUpload(CreatePackage());
+
+        using var response = await client.PutAsync("/v3/package", body, Ct);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Empty(StoredFiles);
+    }
+
+    [Fact]
+    public async Task PackageListing_UnknownVersion_ReturnsNotFound()
+    {
+        const string path = "/v3/package/example/1.0.0";
+        using var unlist = await _client.DeleteAsync(path, Ct);
+        using var relist = await _client.PostAsync(path, null, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, unlist.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, relist.StatusCode);
     }
 
     [Fact]
@@ -98,10 +144,14 @@ public sealed class PublishPackageTests : IDisposable
         using var body = CreateUpload(package);
         using var published = await _client.PutAsync("/v3/package", body, Ct);
         Assert.Equal(HttpStatusCode.Created, published.StatusCode);
-        await _database.PackageVersions.ExecuteUpdateAsync(
-            setters => setters.SetProperty(version => version.IsListed, false),
-            Ct
-        );
+        const string listingPath = "/v3/package/EXAMPLE/1.0.0-beta.1";
+        const string searchPath = "/v3/search?q=example&prerelease=true";
+        await AssertSearchHitsAsync(searchPath, 1);
+        using var unlisted = await _client.DeleteAsync(listingPath, Ct);
+        Assert.Equal(HttpStatusCode.NoContent, unlisted.StatusCode);
+        using var unlistedAgain = await _client.DeleteAsync(listingPath, Ct);
+        Assert.Equal(HttpStatusCode.NoContent, unlistedAgain.StatusCode);
+        await AssertSearchHitsAsync(searchPath, 0);
 
         const string prefix = "/v3/flatcontainer/example";
         const string versionPath = prefix + "/1.0.0-beta.1";
@@ -156,6 +206,11 @@ public sealed class PublishPackageTests : IDisposable
                 )
         );
         Assert.All(downloads, bytes => Assert.Equal(package, bytes));
+        using var relisted = await _client.PostAsync(listingPath, null, Ct);
+        Assert.Equal(HttpStatusCode.OK, relisted.StatusCode);
+        using var relistedAgain = await _client.PostAsync(listingPath, null, Ct);
+        Assert.Equal(HttpStatusCode.OK, relistedAgain.StatusCode);
+        await AssertSearchHitsAsync(searchPath, 1);
         Assert.Equal(
             4,
             await _database.PackageVersions.Select(version => version.DownloadCount).SingleAsync(Ct)
@@ -645,6 +700,7 @@ public sealed class PublishPackageTests : IDisposable
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseSetting("ConnectionStrings:Dpax", _connectionString);
+            builder.UseSetting("Publishing:ApiKey", ApiKey);
             builder.ConfigureServices(services =>
                 services
                     .AddOptions<StorageOptions>()
@@ -673,10 +729,20 @@ public sealed class PublishPackageTests : IDisposable
             builder.ConfigureServices(services => services.PostConfigure(configure))
         );
 
-    private static HttpClient CreateHttpsClient(WebApplicationFactory<Program> factory) =>
-        factory.CreateClient(
+    private static HttpClient CreateHttpsClient(WebApplicationFactory<Program> factory)
+    {
+        var client = factory.CreateClient(
             new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") }
         );
+        client.DefaultRequestHeaders.Add(ApiKeyHeader, ApiKey);
+        return client;
+    }
+
+    private async Task AssertSearchHitsAsync(string path, int expected)
+    {
+        using var response = JsonDocument.Parse(await _client.GetStringAsync(path, Ct));
+        Assert.Equal(expected, response.RootElement.GetProperty("totalHits").GetInt32());
+    }
 
     private static string Manifest(string id, string version) =>
         $"<package><metadata><id>{id}</id><version>{version}</version></metadata></package>";

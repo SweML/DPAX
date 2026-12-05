@@ -1,0 +1,8 @@
+namespace Dpax.Configuration;
+
+public sealed class PublishingOptions
+{
+    public const string SectionName = "Publishing";
+
+    public string? ApiKey { get; set; }
+}
