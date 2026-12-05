@@ -122,8 +122,12 @@ internal sealed class CatalogService(
             package,
             options.Value.MaxManifestBytes
         );
-        package.Position = 0;
-        string hash = Convert.ToBase64String(await SHA512.HashDataAsync(package, ct));
+        string? hash = version.PackageSha512;
+        if (hash is null)
+        {
+            package.Position = 0;
+            hash = Convert.ToBase64String(await SHA512.HashDataAsync(package, ct));
+        }
         return new CatalogPackageDetailsDto(
             LeafUrl(baseUrl, entry.Id),
             PackageDetails,

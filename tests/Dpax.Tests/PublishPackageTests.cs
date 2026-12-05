@@ -112,7 +112,13 @@ public sealed class PublishPackageTests : IDisposable
 
         using var conditional = new HttpRequestMessage(HttpMethod.Get, path);
         Assert.NotNull(partial.Content.Headers.LastModified);
-        conditional.Headers.IfModifiedSince = partial.Content.Headers.LastModified;
+        string sha512 = Convert.ToBase64String(SHA512.HashData(archive));
+        Assert.Equal(
+            sha512,
+            await _database.PackageVersions.Select(version => version.PackageSha512).SingleAsync(Ct)
+        );
+        Assert.Equal($"\"{sha512}\"", partial.Headers.ETag?.Tag);
+        conditional.Headers.IfNoneMatch.Add(partial.Headers.ETag!);
         using var cached = await _client.SendAsync(conditional, Ct);
         Assert.Equal(HttpStatusCode.NotModified, cached.StatusCode);
         Assert.Empty(await cached.Content.ReadAsByteArrayAsync(Ct));
