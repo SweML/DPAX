@@ -1,3 +1,4 @@
+using Dpax.Configuration;
 using Dpax.Dtos;
 using Dpax.Persistence;
 using Dpax.Persistence.Entities;
@@ -5,6 +6,7 @@ using Dpax.Services.Package;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using NuGet.Versioning;
 
 namespace Dpax.Tests;
@@ -21,7 +23,11 @@ public sealed class SearchServiceTests : IAsyncLifetime
         _database = new DpaxDbContext(
             new DbContextOptionsBuilder<DpaxDbContext>().UseSqlite(_connection).Options
         );
-        _service = new SearchService(NullLogger<SearchService>.Instance, _database);
+        _service = new SearchService(
+            NullLogger<SearchService>.Instance,
+            _database,
+            Options.Create(new FeedLinkOptions())
+        );
     }
 
     public async ValueTask InitializeAsync()

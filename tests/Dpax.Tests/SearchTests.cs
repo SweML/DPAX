@@ -52,6 +52,34 @@ public sealed class SearchTests : IDisposable
     }
 
     [Fact]
+    public async Task Search_AdvertisesTheConfiguredFeedOwnerAndProfileTemplate()
+    {
+        await SeedAsync(CreatePackage("Example", ("1.0.0", true)));
+        const string template = "https://packages.example.test/profile/{owner}";
+        using var factory = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("FeedLinks:Owner", "DpaxTeam");
+            builder.UseSetting("FeedLinks:OwnerDetails", template);
+        });
+        using var client = factory.CreateClient();
+        var index = await client.GetFromJsonAsync<ServiceIndexDto>("/v3/index.json", Ct);
+        var search = await client.GetFromJsonAsync<SearchResponseDto>("/v3/search", Ct);
+        Assert.NotNull(index);
+        Assert.NotNull(search);
+        Assert.Equal(
+            template,
+            Assert
+                .Single(index.Resources, resource =>
+                    resource.Type == "OwnerDetailsUriTemplate/6.11.0"
+                )
+                .Id
+        );
+        var package = Assert.Single(search.Data);
+        Assert.Equal("DpaxTeam", Assert.Single(package.Owners));
+        Assert.Equal(["Alice", "Bob"], package.Authors);
+    }
+
+    [Fact]
     public async Task Search_ListsEligibleVersionsWithRegistrationLinksAndDownloads()
     {
         var package = CreatePackage(

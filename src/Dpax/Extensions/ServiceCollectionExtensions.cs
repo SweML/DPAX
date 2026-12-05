@@ -62,6 +62,16 @@ public static class ServiceCollectionExtensions
                 options => IsWebLink(options.ReportAbuse, requireHttps: false),
                 "FeedLinks:ReportAbuse must be an absolute HTTP or HTTPS URL."
             )
+            .Validate(
+                options =>
+                    string.IsNullOrWhiteSpace(options.OwnerDetails)
+                    || (
+                        !string.IsNullOrWhiteSpace(options.Owner)
+                        && IsWebLink(options.OwnerDetails, requireHttps: true)
+                        && options.OwnerDetails.Contains("{owner}", StringComparison.Ordinal)
+                    ),
+                "FeedLinks:OwnerDetails requires FeedLinks:Owner and an absolute HTTPS URL with an {owner} placeholder."
+            )
             .ValidateOnStart();
         services.AddSingleton<ServiceIndexService>();
         services.AddSingleton<IStorageService>(provider =>
