@@ -63,6 +63,8 @@ public static class ServiceCollectionExtensions
             );
         });
         services.AddScoped<PackageService>();
+        services.AddScoped<PackageRegistrationService>();
+        services.AddScoped<PackageContentService>();
         services.AddScoped<SearchService>();
 
         return services;

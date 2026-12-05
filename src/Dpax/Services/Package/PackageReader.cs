@@ -11,7 +11,37 @@ public static class PackageReader
     private static XDocument ReadManifest(Stream packageStream, long maximumManifestBytes)
     {
         using var archive = new ZipArchive(packageStream, ZipArchiveMode.Read, leaveOpen: true);
+        using var manifestStream = FindManifest(archive, maximumManifestBytes).Open();
+        using var limitedManifest = new LimitedReadStream(manifestStream, maximumManifestBytes);
+        using var xmlReader = XmlReader.Create(
+            limitedManifest,
+            new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
+                MaxCharactersInDocument = maximumManifestBytes,
+            }
+        );
 
+        return XDocument.Load(xmlReader);
+    }
+
+    internal static async Task<byte[]> ReadManifestBytesAsync(
+        Stream packageStream,
+        long maximumManifestBytes,
+        CancellationToken ct
+    )
+    {
+        using var archive = new ZipArchive(packageStream, ZipArchiveMode.Read, leaveOpen: true);
+        using var manifestStream = FindManifest(archive, maximumManifestBytes).Open();
+        using var limitedManifest = new LimitedReadStream(manifestStream, maximumManifestBytes);
+        using var result = new MemoryStream();
+        await limitedManifest.CopyToAsync(result, ct);
+        return result.ToArray();
+    }
+
+    private static ZipArchiveEntry FindManifest(ZipArchive archive, long maximumManifestBytes)
+    {
         var manifests = archive
             .Entries.Where(entry =>
                 !entry.FullName.Contains('/')
@@ -30,19 +60,7 @@ public static class PackageReader
                 $"Manifest exceeds the limit of {maximumManifestBytes} bytes."
             );
 
-        using var manifestStream = manifests[0].Open();
-        using var limitedManifest = new LimitedReadStream(manifestStream, maximumManifestBytes);
-        using var xmlReader = XmlReader.Create(
-            limitedManifest,
-            new XmlReaderSettings
-            {
-                DtdProcessing = DtdProcessing.Prohibit,
-                XmlResolver = null,
-                MaxCharactersInDocument = maximumManifestBytes,
-            }
-        );
-
-        return XDocument.Load(xmlReader);
+        return manifests[0];
     }
 
     public static Result<PackageMetadata, InvalidPackage> ReadMetadata(

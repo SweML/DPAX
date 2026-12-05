@@ -7,6 +7,7 @@ public static class NuGetEndpoints
         var group = endpoints.MapGroup("/v3");
 
         group.MapGet("/index.json", NuGetHandlers.ServiceIndex);
+        PackageReadEndpoints.Map(group);
 
         group
             .MapGet("/search", NuGetHandlers.Search)
