@@ -1,12 +1,14 @@
 using System.IO.Compression;
 using System.Net;
 using System.Text;
+using Dpax.Configuration;
 using Dpax.Results;
 using Dpax.Services;
 using Dpax.Services.Package;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Dpax.Tests;
@@ -152,6 +154,25 @@ public sealed class PublishPackageTests : IDisposable
             Failure<PublishError> failure => failure.Error,
         };
         Assert.True(error is InvalidPackage);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Publish_ConfiguredStorageRoot_IsUsed(bool relative)
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services => services.AddOptions<StorageOptions>()
+                .Configure<IHostEnvironment>((options, environment) => options.RootPath = relative
+                    ? Path.GetRelativePath(environment.ContentRootPath, _directory.FullName)
+                    : _directory.FullName)));
+        using var client = CreateHttpsClient(factory);
+        using var body = CreateUpload(CreatePackage());
+
+        using var response = await client.PutAsync("/v3/package", body, Ct);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Single(StoredFiles);
     }
 
     private static HttpClient CreateHttpsClient(WebApplicationFactory<Program> factory) =>

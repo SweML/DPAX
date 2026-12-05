@@ -2,10 +2,10 @@ namespace Dpax.Services;
 
 public class FileSystemStorageService(
     ILogger<FileSystemStorageService> logger,
-    string? rootPath = null
+    string rootPath
 ) : IStorageService
 {
-    private readonly string _rootPath = Path.GetFullPath(rootPath ?? AppContext.BaseDirectory);
+    private readonly string _rootPath = Path.GetFullPath(rootPath);
 
     public Task DeleteObjectAsync(string objectPath, CancellationToken cancellationToken = default)
     {
