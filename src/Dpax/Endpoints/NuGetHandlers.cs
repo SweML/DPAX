@@ -28,24 +28,20 @@ public static class NuGetHandlers
         return TypedResults.Ok(serviceIndex);
     }
 
-    internal static IResult Search([AsParameters] SearchRequestDto searchRequestDto)
+    internal static async Task<IResult> Search(
+        [AsParameters] SearchRequestDto searchRequestDto,
+        SearchService searchService,
+        CancellationToken ct
+    )
     {
-        if (searchRequestDto.Q != null && searchRequestDto.Q.Contains("test"))
+        if (searchRequestDto.Skip < 0 || searchRequestDto.Take <= 0)
         {
-            var data = new List<SearchResultDto>()
-            {
-                new SearchResultDto()
-                {
-                    Id = "TestPackage",
-                    Version = "1.0.0",
-                    Authors = ["Dpax"],
-                },
-            };
-
-            return TypedResults.Ok(new SearchResponseDto() { TotalHits = data.Count, Data = data });
+            return TypedResults.BadRequest("Skip must be non-negative and take must be positive.");
         }
 
-        return TypedResults.Ok(new SearchResponseDto());
+        var searchResponse = await searchService.SearchPackagesAsync(searchRequestDto, ct);
+
+        return TypedResults.Ok(searchResponse);
     }
 
     internal static async Task<IResult> PublishPackage(

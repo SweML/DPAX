@@ -20,6 +20,7 @@ public sealed class DpaxDbContext(DbContextOptions<DpaxDbContext> options) : DbC
         var versions = modelBuilder.Entity<PackageVersion>();
         versions.HasKey(version => version.Id);
         versions.Property(version => version.Id).ValueGeneratedNever();
+        versions.Property(version => version.DownloadCount).HasDefaultValue(0L);
         versions
             .Property(version => version.NormalizedVersion)
             .HasMaxLength(255)
@@ -27,6 +28,8 @@ public sealed class DpaxDbContext(DbContextOptions<DpaxDbContext> options) : DbC
         versions
             .HasIndex(version => new { version.PackageId, version.NormalizedVersion })
             .IsUnique();
+        // Search can check version eligibility using only this index.
+        versions.HasIndex(version => new { version.PackageId, version.IsListed, version.IsPrerelease });
         versions
             .HasOne(version => version.Package)
             .WithMany(package => package.Versions)

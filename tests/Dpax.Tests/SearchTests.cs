@@ -1,0 +1,203 @@
+using System.Net;
+using Dpax.Dtos;
+using Dpax.Persistence;
+using Dpax.Persistence.Entities;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using NuGet.Versioning;
+
+namespace Dpax.Tests;
+
+public sealed class SearchTests : IDisposable
+{
+    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory(
+        "Dpax.Search.Tests."
+    );
+    private readonly WebApplicationFactory<Program> _factory;
+    private readonly HttpClient _client;
+    private CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public SearchTests()
+    {
+        var connectionString =
+            $"Data Source={Path.Combine(_directory.FullName, "dpax.db")};Pooling=False";
+        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.UseSetting("ConnectionStrings:Dpax", connectionString)
+        );
+        _client = _factory.CreateClient(
+            new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") }
+        );
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("?q=")]
+    [InlineData("?q=%20%20")]
+    public async Task Search_WithoutQuery_BrowsesListedPackages(string parameters)
+    {
+        await SeedAsync(
+            CreatePackage("Example", ("1.0.0", true)),
+            CreatePackage("Hidden", ("1.0.0", false)),
+            CreatePackage("Preview", ("1.0.0-beta", true)),
+            CreatePackage("Empty")
+        );
+
+        var result = await SearchAsync(parameters);
+
+        Assert.Equal(1, result.TotalHits);
+        Assert.Equal("Example", Assert.Single(result.Data).Id);
+    }
+
+    [Theory]
+    [InlineData("ExAmPlE", 1)]
+    [InlineData("%20example%20", 1)]
+    [InlineData("absent", 0)]
+    public async Task Search_FiltersIdsIgnoringCase(string query, int matches)
+    {
+        await SeedAsync(
+            CreatePackage("My.Example", ("1.0.0", true)),
+            CreatePackage("Other", ("1.0.0", true))
+        );
+
+        var result = await SearchAsync($"?q={query}");
+
+        Assert.Equal(matches, result.TotalHits);
+        Assert.Equal(matches, result.Data.Count);
+        if (matches > 0)
+            Assert.Equal("My.Example", Assert.Single(result.Data).Id);
+    }
+
+    [Theory]
+    [InlineData(false, "1.10.0")]
+    [InlineData(true, "2.0.0-beta")]
+    public async Task Search_ReturnsLatestEligibleVersionAndItsMetadata(
+        bool prerelease,
+        string expectedVersion
+    )
+    {
+        await SeedAsync(
+            CreatePackage(
+                "Example",
+                ("1.9.0", true),
+                ("1.10.0", true),
+                ("2.0.0-beta", true),
+                ("3.0.0", false)
+            )
+        );
+
+        var result = await SearchAsync($"?q=example&prerelease={prerelease}");
+
+        Assert.Equal(1, result.TotalHits);
+        var package = Assert.Single(result.Data);
+        Assert.Equal(expectedVersion, package.Version);
+        Assert.Equal($"Description {expectedVersion}", package.Description);
+        Assert.Equal($"Title {expectedVersion}", package.Title);
+        Assert.Equal(new[] { "Alice", "Bob" }, package.Authors);
+        Assert.Equal(new[] { "first", "second", "third" }, package.Tags);
+    }
+
+    [Theory]
+    [InlineData(1, "Beta")]
+    [InlineData(10, null)]
+    public async Task Search_PagesPackagesAndCountsAllMatches(int skip, string? expectedId)
+    {
+        await SeedAsync(
+            CreatePackage("Gamma", ("1.0.0", true)),
+            CreatePackage("Alpha", ("1.0.0", true), ("2.0.0", true)),
+            CreatePackage("Beta", ("1.0.0", true))
+        );
+
+        var result = await SearchAsync($"?skip={skip}&take=1");
+
+        Assert.Equal(3, result.TotalHits);
+        if (expectedId is null)
+            Assert.Empty(result.Data);
+        else
+            Assert.Equal(expectedId, Assert.Single(result.Data).Id);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Search_TotalDownloads_IncludesAllVersionsRegardlessOfFilters(bool prerelease)
+    {
+        var package = CreatePackage(
+            "Example",
+            ("1.0.0", true),
+            ("2.0.0-beta", true),
+            ("3.0.0", false)
+        );
+        long count = 10;
+        foreach (var version in package.Versions)
+        {
+            version.DownloadCount = count;
+            count += 10;
+        }
+        await SeedAsync(package);
+
+        var result = await SearchAsync($"?q=example&prerelease={prerelease}");
+
+        Assert.Equal(60L, Assert.Single(result.Data).TotalDownloads);
+    }
+
+    [Theory]
+    [InlineData("?skip=-1")]
+    [InlineData("?take=0")]
+    [InlineData("?take=-1")]
+    public async Task Search_InvalidPaging_ReturnsBadRequest(string parameters)
+    {
+        using var response = await _client.GetAsync("/v3/search" + parameters, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    private async Task<SearchResponseDto> SearchAsync(string parameters)
+    {
+        using var response = await _client.GetAsync("/v3/search" + parameters, Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<SearchResponseDto>(Ct);
+        Assert.NotNull(result);
+        return result;
+    }
+
+    private async Task SeedAsync(params Package[] packages)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var database = scope.ServiceProvider.GetRequiredService<DpaxDbContext>();
+        database.Packages.AddRange(packages);
+        await database.SaveChangesAsync(Ct);
+    }
+
+    private static Package CreatePackage(
+        string id,
+        params (string Version, bool Listed)[] versions
+    ) =>
+        new()
+        {
+            NormalizedId = id.ToLowerInvariant(),
+            DisplayId = id,
+            Versions = versions
+                .Select(version => new PackageVersion
+                {
+                    Version = version.Version,
+                    NormalizedVersion = NuGetVersion
+                        .Parse(version.Version)
+                        .ToNormalizedString()
+                        .ToLowerInvariant(),
+                    IsPrerelease = NuGetVersion.Parse(version.Version).IsPrerelease,
+                    IsListed = version.Listed,
+                    Authors = "Alice, Bob",
+                    Description = $"Description {version.Version}",
+                    Title = $"Title {version.Version}",
+                    Tags = "first second;third",
+                })
+                .ToList(),
+        };
+
+    public void Dispose()
+    {
+        _client.Dispose();
+        _factory.Dispose();
+        _directory.Delete(recursive: true);
+    }
+}

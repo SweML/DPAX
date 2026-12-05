@@ -1,6 +1,7 @@
 using Dpax.Configuration;
 using Dpax.Persistence;
 using Dpax.Services;
+using Dpax.Services.Package;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -45,6 +46,7 @@ public static class ServiceCollectionExtensions
                 provider.GetRequiredService<ILogger<FileSystemStorageService>>(), storageRoot);
         });
         services.AddScoped<PackageService>();
+        services.AddScoped<SearchService>();
 
         return services;
     }

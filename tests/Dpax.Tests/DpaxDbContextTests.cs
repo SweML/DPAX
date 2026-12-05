@@ -2,11 +2,60 @@ using Dpax.Persistence;
 using Dpax.Persistence.Entities;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Dpax.Tests;
 
 public sealed class DpaxDbContextTests
 {
+    [Fact]
+    public async Task DownloadCountMigration_PreservesExistingVersionsAndDefaultsToZero()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync(ct);
+        await using var database = CreateContext(connection);
+        await database
+            .GetService<IMigrator>()
+            .MigrateAsync(database.Database.GetMigrations().First(), ct);
+
+        var packageId = Guid.NewGuid();
+        var versionId = Guid.NewGuid();
+        await database.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO Packages (Id, NormalizedId, DisplayId)
+            VALUES ({packageId}, 'example', 'Example')
+            """,
+            ct
+        );
+        await database.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO PackageVersions
+                (Id, PackageId, Version, NormalizedVersion, IsPrerelease, Authors,
+                 Description, IsListed, PublishedAtUtc, PackageSizeBytes)
+            VALUES ({versionId}, {packageId}, '1.0.0', '1.0.0', 0, 'Alice',
+                    'Existing package.', 1, 0, 100)
+            """,
+            ct
+        );
+
+        await database.Database.MigrateAsync(ct);
+
+        var version = await database.PackageVersions.SingleAsync(ct);
+        Assert.Equal(versionId, version.Id);
+        Assert.Equal("Existing package.", version.Description);
+        Assert.Equal(0L, version.DownloadCount);
+
+        version.DownloadCount = 4_000_000_000L;
+        await database.SaveChangesAsync(ct);
+        database.ChangeTracker.Clear();
+        Assert.Equal(
+            4_000_000_000L,
+            (await database.PackageVersions.SingleAsync(ct)).DownloadCount
+        );
+    }
+
     [Fact]
     public async Task Versions_PersistIndependentMetadataAndListingState()
     {
@@ -28,8 +77,10 @@ public sealed class DpaxDbContextTests
         await database.SaveChangesAsync(ct);
         database.ChangeTracker.Clear();
 
-        var versions = await database.PackageVersions.Include(version => version.Package)
-            .OrderBy(version => version.PublishedAtUtc).ToArrayAsync(ct);
+        var versions = await database
+            .PackageVersions.Include(version => version.Package)
+            .OrderBy(version => version.PublishedAtUtc)
+            .ToArrayAsync(ct);
 
         Assert.Equal(2, versions.Length);
         Assert.Equal(first.Id, versions[0].Id);
@@ -56,7 +107,9 @@ public sealed class DpaxDbContextTests
         await database.SaveChangesAsync(ct);
         database.Packages.Add(new Package { NormalizedId = "EXAMPLE", DisplayId = "EXAMPLE" });
 
-        var error = await Assert.ThrowsAsync<DbUpdateException>(() => database.SaveChangesAsync(ct));
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() =>
+            database.SaveChangesAsync(ct)
+        );
         Assert.Equal(19, Assert.IsType<SqliteException>(error.InnerException).SqliteErrorCode);
     }
 
@@ -73,11 +126,14 @@ public sealed class DpaxDbContextTests
         var second = new Package { NormalizedId = "second", DisplayId = "Second" };
         database.PackageVersions.AddRange(
             CreateVersion(first, "1.0.0-beta", "Alice"),
-            CreateVersion(second, "1.0.0-beta", "Bob"));
+            CreateVersion(second, "1.0.0-beta", "Bob")
+        );
         await database.SaveChangesAsync(ct);
         database.PackageVersions.Add(CreateVersion(first, "1.0.0-BETA", "Alice"));
 
-        var error = await Assert.ThrowsAsync<DbUpdateException>(() => database.SaveChangesAsync(ct));
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() =>
+            database.SaveChangesAsync(ct)
+        );
         Assert.Equal(19, Assert.IsType<SqliteException>(error.InnerException).SqliteErrorCode);
     }
 
@@ -90,28 +146,33 @@ public sealed class DpaxDbContextTests
         await using var database = CreateContext(connection);
         await database.Database.MigrateAsync(ct);
 
-        database.PackageVersions.Add(new PackageVersion
-        {
-            PackageId = Guid.NewGuid(),
-            Version = "1.0.0",
-            NormalizedVersion = "1.0.0",
-            Authors = "Alice",
-            Description = "Example package.",
-        });
+        database.PackageVersions.Add(
+            new PackageVersion
+            {
+                PackageId = Guid.NewGuid(),
+                Version = "1.0.0",
+                NormalizedVersion = "1.0.0",
+                Authors = "Alice",
+                Description = "Example package.",
+            }
+        );
 
-        var error = await Assert.ThrowsAsync<DbUpdateException>(() => database.SaveChangesAsync(ct));
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() =>
+            database.SaveChangesAsync(ct)
+        );
         Assert.Equal(19, Assert.IsType<SqliteException>(error.InnerException).SqliteErrorCode);
     }
 
     private static DpaxDbContext CreateContext(SqliteConnection connection) =>
         new(new DbContextOptionsBuilder<DpaxDbContext>().UseSqlite(connection).Options);
 
-    private static PackageVersion CreateVersion(Package package, string version, string authors) => new()
-    {
-        Package = package,
-        Version = version,
-        NormalizedVersion = version,
-        Authors = authors,
-        Description = "Example package.",
-    };
+    private static PackageVersion CreateVersion(Package package, string version, string authors) =>
+        new()
+        {
+            Package = package,
+            Version = version,
+            NormalizedVersion = version,
+            Authors = authors,
+            Description = "Example package.",
+        };
 }
