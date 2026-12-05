@@ -12,7 +12,8 @@ namespace Dpax.Services.Package;
 public class SearchService(
     ILogger<SearchService> logger,
     DpaxDbContext dbContext,
-    IOptions<FeedLinkOptions> feedLinks
+    IOptions<FeedLinkOptions> feedLinks,
+    VulnerabilityFeed? vulnerabilityFeed = null
 )
 {
     private const int MaxPageSize = 1000;
@@ -95,6 +96,10 @@ public class SearchService(
                     ),
                     Registration = registration + "index.json",
                     Owners = owners,
+                    Vulnerabilities = vulnerabilityFeed?.ForVersion(
+                        package.NormalizedId,
+                        latest.Version
+                    ) ?? [],
                     Versions = versions
                         .Select(item => new SearchVersionDto
                         {

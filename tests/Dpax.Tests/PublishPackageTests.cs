@@ -86,6 +86,58 @@ public sealed class PublishPackageTests : IDisposable
     }
 
     [Fact]
+    public async Task Discovery_ReportsConfiguredAdvisoriesOnlyForAffectedVersions()
+    {
+        string path = Path.Combine(_databaseDirectory.FullName, "advisories.json");
+        await File.WriteAllTextAsync(
+            path,
+            """
+            {
+              "Example": [
+                { "url": "https://example.test/advisory", "severity": 2, "versions": "[1.0.0, 2.0.0)" }
+              ]
+            }
+            """,
+            Ct
+        );
+        using var factory = _factory.WithWebHostBuilder(builder =>
+            builder.UseSetting("VulnerabilityInfo:AdvisoryFile", path)
+        );
+        using var client = CreateHttpsClient(factory);
+
+        using var first = CreateUpload(CreatePackage(Manifest("Example", "1.0.0")));
+        using var firstResponse = await client.PutAsync("/v3/package", first, Ct);
+        Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
+
+        using var search = JsonDocument.Parse(
+            await client.GetStringAsync("/v3/search?q=example", Ct)
+        );
+        var result = Assert.Single(search.RootElement.GetProperty("data").EnumerateArray());
+        var advisory = Assert.Single(result.GetProperty("vulnerabilities").EnumerateArray());
+        Assert.Equal(2, advisory.GetProperty("severity").GetInt32());
+
+        using var next = CreateUpload(CreatePackage(Manifest("Example", "2.0.0")));
+        using var nextResponse = await client.PutAsync("/v3/package", next, Ct);
+        Assert.Equal(HttpStatusCode.Created, nextResponse.StatusCode);
+        var current = await client.GetFromJsonAsync<SearchResponseDto>("/v3/search?q=example", Ct);
+        Assert.NotNull(current);
+        Assert.Empty(Assert.Single(current.Data).Vulnerabilities);
+
+        using var old = JsonDocument.Parse(
+            await client.GetStringAsync("/v3/registration/example/1.0.0.json", Ct)
+        );
+        var metadata = old.RootElement.GetProperty("catalogEntry");
+        var registrationAdvisory = Assert.Single(
+            metadata.GetProperty("vulnerabilities").EnumerateArray()
+        );
+        Assert.Equal("2", registrationAdvisory.GetProperty("severity").GetString());
+        Assert.Equal(
+            "https://example.test/advisory",
+            registrationAdvisory.GetProperty("advisoryUrl").GetString()
+        );
+    }
+
+    [Fact]
     public async Task Registration_AdvertisesBoundedPagesForLongVersionHistories()
     {
         var package = new Package

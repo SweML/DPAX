@@ -11,7 +11,8 @@ namespace Dpax.Services.Package;
 public sealed class PackageRegistrationService(
     DpaxDbContext database,
     IStorageService storage,
-    IOptions<PackageOptions> options
+    IOptions<PackageOptions> options,
+    VulnerabilityFeed vulnerabilityFeed
 )
 {
     private const int PageSize = 64;
@@ -190,7 +191,14 @@ public sealed class PackageRegistrationService(
             dependencies,
             PackageAssetLinks.Resolve(version.IconLink, contentBaseUrl, id, normalizedVersion),
             PackageAssetLinks.Resolve(version.LicenseLink, contentBaseUrl, id, normalizedVersion),
-            version.LicenseExpression
+            version.LicenseExpression,
+            vulnerabilityFeed
+                .ForVersion(id, packageVersion)
+                .Select(entry => new RegistrationVulnerabilityDto(
+                    entry.AdvisoryUrl,
+                    entry.Severity
+                ))
+                .ToArray()
         );
         return new RegistrationLeafDto(
             leafUrl,

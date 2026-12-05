@@ -16,5 +16,6 @@ public sealed record CatalogEntryDto(
     IReadOnlyList<RegistrationDependencyGroupDto> DependencyGroups,
     string? IconUrl,
     string? LicenseUrl,
-    string? LicenseExpression
+    string? LicenseExpression,
+    IReadOnlyList<RegistrationVulnerabilityDto> Vulnerabilities
 );
