@@ -103,6 +103,19 @@ internal static class PackageReadHandlers
         }
 
         if (
+            fileName.Equals(
+                $"{normalizedId}.{identity.Version}.snupkg",
+                StringComparison.OrdinalIgnoreCase
+            )
+        )
+        {
+            var symbols = await service.OpenSymbolsAsync(identity, ct);
+            return symbols is null
+                ? TypedResults.NotFound()
+                : TypedResults.File(symbols, "application/octet-stream", fileName);
+        }
+
+        if (
             !fileName.Equals(
                 $"{normalizedId}.{identity.Version}.nupkg",
                 StringComparison.OrdinalIgnoreCase
