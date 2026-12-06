@@ -13,7 +13,8 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
 
     public async Task<SearchResponseDto> SearchPackagesAsync(
         SearchRequestDto searchRequestDto,
-        CancellationToken ct
+        CancellationToken ct,
+        string? registrationBaseUrl = null
     )
     {
         ArgumentOutOfRangeException.ThrowIfNegative(
@@ -29,48 +30,66 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
         long startedAt = Stopwatch.GetTimestamp();
         int take = Math.Min(searchRequestDto.Take, MaxPageSize);
         var query = searchRequestDto.Q?.Trim().ToLowerInvariant();
-        var candidatePackages = MatchingPackages(
-            query,
-            EligibleVersions(searchRequestDto.Prerelease)
+        var eligibleVersions = EligibleVersions(
+            searchRequestDto.Prerelease,
+            searchRequestDto.SemVerLevel
+        );
+        var candidatePackages = MatchingPackages(query, eligibleVersions);
+
+        var (totalHits, page) = await PagePackagesAsync(
+            candidatePackages,
+            eligibleVersions,
+            searchRequestDto.PackageType,
+            searchRequestDto.Skip,
+            take,
+            ct
         );
 
-        int totalHits = await candidatePackages.CountAsync(ct);
-        var packages = await candidatePackages
-            .OrderBy(package => package.NormalizedId)
-            .Skip(searchRequestDto.Skip)
-            .Take(take)
-            .Select(package => new
-            {
-                package.DisplayId,
-                TotalDownloads = package.Versions.Sum(version => version.DownloadCount),
-                Versions = package
-                    .Versions.Where(version =>
-                        version.IsListed && (searchRequestDto.Prerelease || !version.IsPrerelease)
-                    )
-                    .ToList(),
-            })
-            .ToListAsync(ct);
+        var projection = page.Select(package => new
+        {
+            package.DisplayId,
+            package.NormalizedId,
+            TotalDownloads = package.Versions.Sum(version => version.DownloadCount),
+            Versions = eligibleVersions.Where(version => version.PackageId == package.Id).ToList(),
+        });
+        var packages = await projection.ToListAsync(ct);
 
         var data = packages
             .Select(package =>
             {
-                // Version strings cannot be sorted lexically (for example, 1.10.0 is newer than 1.9.0).
-                var latest = package.Versions.MaxBy(
-                    version => NuGetVersion.Parse(version.NormalizedVersion),
-                    VersionComparer.VersionRelease
-                )!;
+                var versions = package
+                    .Versions.Select(entry =>
+                        (Entry: entry, Version: NuGetVersion.Parse(entry.Version))
+                    )
+                    .OrderBy(item => item.Version, VersionComparer.VersionRelease)
+                    .ToArray();
+                var latest = versions[^1];
+                string registration = $"{registrationBaseUrl}{package.NormalizedId}/";
                 return new SearchResultDto
                 {
                     Id = package.DisplayId,
-                    Version = latest.Version,
-                    Description = latest.Description,
-                    Title = latest.Title,
+                    Version = latest.Version.ToFullString(),
+                    Description = latest.Entry.Description,
+                    Title = latest.Entry.Title,
+                    ProjectUrl = latest.Entry.ProjectUrl,
+                    Registration = registration + "index.json",
+                    Versions = versions
+                        .Select(item => new SearchVersionDto
+                        {
+                            Id = registration + item.Entry.NormalizedVersion + ".json",
+                            Version = item.Version.ToFullString(),
+                            Downloads = item.Entry.DownloadCount,
+                        })
+                        .ToArray(),
                     TotalDownloads = package.TotalDownloads,
-                    Authors = latest.Authors.Split(
+                    PackageTypes = (latest.Entry.PackageTypes ?? [])
+                        .Select(name => new PackageTypeDto { Name = name })
+                        .ToArray(),
+                    Authors = latest.Entry.Authors.Split(
                         [',', ';'],
                         StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
                     ),
-                    Tags = (latest.Tags ?? string.Empty).Split(
+                    Tags = (latest.Entry.Tags ?? string.Empty).Split(
                         [' ', ';', '\t', '\r', '\n'],
                         StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
                     ),
@@ -93,26 +112,61 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
         return new SearchResponseDto { TotalHits = totalHits, Data = data };
     }
 
+    private static async Task<(
+        int TotalHits,
+        IQueryable<Persistence.Entities.Package> Page
+    )> PagePackagesAsync(
+        IQueryable<Persistence.Entities.Package> packages,
+        IQueryable<PackageVersion> eligibleVersions,
+        string? packageType,
+        int skip,
+        int take,
+        CancellationToken ct
+    )
+    {
+        var ordered = packages.OrderBy(package => package.NormalizedId);
+        packageType = packageType?.Trim();
+        if (string.IsNullOrEmpty(packageType))
+            return (await packages.CountAsync(ct), ordered.Skip(skip).Take(take));
+
+        int totalHits = 0;
+        var ids = new List<Guid>(take);
+        var candidates = ordered.Select(package => new
+        {
+            package.Id,
+            Versions = eligibleVersions
+                .Where(version => version.PackageId == package.Id)
+                .Select(version => new { version.NormalizedVersion, version.PackageTypes })
+                .ToList(),
+        });
+
+        // NuGet defines a package's type from its latest version after the other filters.
+        await foreach (var candidate in candidates.AsAsyncEnumerable().WithCancellation(ct))
+        {
+            var latest = candidate.Versions.MaxBy(
+                version => NuGetVersion.Parse(version.NormalizedVersion),
+                VersionComparer.VersionRelease
+            )!;
+            if (
+                latest.PackageTypes?.Contains(packageType, StringComparer.OrdinalIgnoreCase) != true
+            )
+                continue;
+
+            if (totalHits >= skip && ids.Count < take)
+                ids.Add(candidate.Id);
+            totalHits++;
+        }
+
+        var pageIds = ids.ToArray();
+        return (totalHits, ordered.Where(package => pageIds.Contains(package.Id)));
+    }
+
     public async Task<AutocompleteResponseDto> AutocompleteAsync(
         AutocompleteRequestDto request,
         CancellationToken ct
     )
     {
-        var versions = EligibleVersions(request.Prerelease);
-        if (
-            !NuGetVersion.TryParse(request.SemVerLevel, out var level)
-            || level < new NuGetVersion(2, 0, 0)
-        )
-        {
-            // Metadata or dot-separated prerelease labels require SemVer 2.
-            versions = versions.Where(version =>
-                !version.Version.Contains("+")
-                && (
-                    !version.IsPrerelease
-                    || !version.Version.Substring(version.Version.IndexOf("-") + 1).Contains(".")
-                )
-            );
-        }
+        var versions = EligibleVersions(request.Prerelease, request.SemVerLevel);
 
         if (!string.IsNullOrWhiteSpace(request.Id))
         {
@@ -131,20 +185,39 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
         }
 
         var packages = MatchingPackages(request.Q?.Trim().ToLowerInvariant(), versions);
-        int total = await packages.CountAsync(ct);
-        var ids = await packages
-            .OrderBy(package => package.NormalizedId)
-            .Skip(request.Skip)
-            .Take(Math.Min(request.Take, MaxPageSize))
-            .Select(package => package.DisplayId)
-            .ToListAsync(ct);
-        return new AutocompleteResponseDto(ids, total);
+        var (total, page) = await PagePackagesAsync(
+            packages,
+            versions,
+            request.PackageType,
+            request.Skip,
+            Math.Min(request.Take, MaxPageSize),
+            ct
+        );
+
+        return new AutocompleteResponseDto(
+            await page.Select(package => package.DisplayId).ToListAsync(ct),
+            total
+        );
     }
 
-    private IQueryable<PackageVersion> EligibleVersions(bool prerelease) =>
-        dbContext
+    private IQueryable<PackageVersion> EligibleVersions(bool prerelease, string? semVerLevel)
+    {
+        var versions = dbContext
             .PackageVersions.AsNoTracking()
             .Where(version => version.IsListed && (prerelease || !version.IsPrerelease));
+
+        if (NuGetVersion.TryParse(semVerLevel, out var level) && level >= new NuGetVersion(2, 0, 0))
+            return versions;
+
+        // Metadata or dot-separated prerelease labels require SemVer 2.
+        return versions.Where(version =>
+            !version.Version.Contains("+")
+            && (
+                !version.IsPrerelease
+                || !version.Version.Substring(version.Version.IndexOf("-") + 1).Contains(".")
+            )
+        );
+    }
 
     private IQueryable<Persistence.Entities.Package> MatchingPackages(
         string? query,

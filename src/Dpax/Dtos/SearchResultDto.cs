@@ -12,6 +12,8 @@ public sealed record SearchResultDto
 
     public string? Registration { get; init; }
 
+    public string? ProjectUrl { get; init; }
+
     public IReadOnlyList<string> Authors { get; init; } = [];
 
     public IReadOnlyList<string> Tags { get; init; } = [];
@@ -22,6 +24,5 @@ public sealed record SearchResultDto
 
     public IReadOnlyList<SearchVersionDto> Versions { get; init; } = [];
 
-    public IReadOnlyList<PackageTypeDto> PackageTypes { get; init; } =
-    [new() { Name = "Dependency" }];
+    public IReadOnlyList<PackageTypeDto> PackageTypes { get; init; } = [];
 }

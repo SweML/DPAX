@@ -84,7 +84,8 @@ public static class PackageReader
                         Value("description") ?? string.Empty,
                         Value("title"),
                         Value("tags"),
-                        Value("projectUrl")
+                        Value("projectUrl"),
+                        ReadPackageTypes(metadata)
                     )
                 ),
                 Failure<InvalidPackage> failure => new Failure<InvalidPackage>(failure.Error),
@@ -98,6 +99,19 @@ public static class PackageReader
         {
             return new Failure<InvalidPackage>(new InvalidPackage(ex.Message));
         }
+    }
+
+    private static string[] ReadPackageTypes(XElement metadata)
+    {
+        var ns = metadata.Name.Namespace;
+        var names = metadata
+            .Elements(ns + "packageTypes")
+            .Elements(ns + "packageType")
+            .Select(type => ((string?)type.Attribute("name"))?.Trim() ?? string.Empty)
+            .Where(name => name.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        return names.Length == 0 ? ["Dependency"] : names;
     }
 
     private static XElement ReadRequiredMetadata(Stream packageStream, long maximumManifestBytes)

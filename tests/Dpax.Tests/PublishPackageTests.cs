@@ -146,7 +146,7 @@ public sealed class PublishPackageTests : IDisposable
         using var published = await _client.PutAsync("/v3/package", body, Ct);
         Assert.Equal(HttpStatusCode.Created, published.StatusCode);
         const string listingPath = "/v3/package/EXAMPLE/1.0.0-beta.1";
-        const string searchPath = "/v3/search?q=example&prerelease=true";
+        const string searchPath = "/v3/search?q=example&prerelease=true&semVerLevel=2.0.0";
         const string autocompleteOptions = "&prerelease=true&semVerLevel=2.0.0";
         const string autocompleteIds = "/v3/autocomplete?q=example" + autocompleteOptions;
         const string autocompleteVersions = "/v3/autocomplete?id=example" + autocompleteOptions;
@@ -245,6 +245,38 @@ public sealed class PublishPackageTests : IDisposable
     {
         using var response = await _client.GetAsync(path, Ct);
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Search_PackageTypesAreIndexedOnPublishAndBackfilledOnStartup()
+    {
+        const string manifest = """
+            <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+              <metadata>
+                <id>Example</id><version>1.0.0</version>
+                <packageTypes><packageType name="DotnetTool" /><packageType name="Custom" /></packageTypes>
+              </metadata>
+            </package>
+            """;
+        using var upload = CreateUpload(CreatePackage(manifest));
+        using var publish = await _client.PutAsync("/v3/package", upload, Ct);
+        Assert.Equal(HttpStatusCode.Created, publish.StatusCode);
+
+        const string path = "/v3/search?packageType=dotnettool";
+        await AssertSearchHitsAsync(path, 1);
+        await _database.Database.ExecuteSqlAsync(
+            $"UPDATE PackageVersions SET PackageTypes = NULL",
+            Ct
+        );
+
+        using var restarted = _factory.WithWebHostBuilder(_ => { });
+        using var client = CreateHttpsClient(restarted);
+        var result = await client.GetFromJsonAsync<SearchResponseDto>(path, Ct);
+        Assert.NotNull(result);
+        Assert.Equal(
+            ["DotnetTool", "Custom"],
+            Assert.Single(result.Data).PackageTypes.Select(type => type.Name)
+        );
     }
 
     [Fact]

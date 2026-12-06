@@ -6,7 +6,7 @@ namespace Dpax.Endpoints;
 
 internal static class PackageReadEndpoints
 {
-    private const string RegistrationPath = "/v3/registration/";
+    internal const string RegistrationPath = "/v3/registration/";
     private const string ContentPath = "/v3/flatcontainer/";
     private static readonly string[] ReadMethods = [HttpMethods.Get, HttpMethods.Head];
 

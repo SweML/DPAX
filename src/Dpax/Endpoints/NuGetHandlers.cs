@@ -30,6 +30,7 @@ public static class NuGetHandlers
 
     internal static async Task<IResult> Search(
         [AsParameters] SearchRequestDto searchRequestDto,
+        HttpContext http,
         SearchService searchService,
         CancellationToken ct
     )
@@ -39,7 +40,17 @@ public static class NuGetHandlers
             return TypedResults.BadRequest("Skip must be non-negative and take must be positive.");
         }
 
-        var searchResponse = await searchService.SearchPackagesAsync(searchRequestDto, ct);
+        if (HttpMethods.IsHead(http.Request.Method))
+        {
+            http.Response.ContentType = "application/json; charset=utf-8";
+            return TypedResults.Ok();
+        }
+
+        var searchResponse = await searchService.SearchPackagesAsync(
+            searchRequestDto,
+            ct,
+            http.HostUrl() + PackageReadEndpoints.RegistrationPath
+        );
 
         return TypedResults.Ok(searchResponse);
     }

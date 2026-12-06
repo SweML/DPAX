@@ -31,6 +31,86 @@ public sealed class SearchTests : IDisposable
     }
 
     [Theory]
+    [InlineData("", 1, "1.0.0")]
+    [InlineData("&semVerLevel=1.0.0", 1, "1.0.0")]
+    [InlineData("&semVerLevel=2.0.0", 2, "2.0.0+build")]
+    public async Task Search_SemVerLevelFiltersPackagesAndLatestVersion(
+        string options,
+        int hits,
+        string latest
+    )
+    {
+        await SeedAsync(
+            CreatePackage("Example.Mixed", ("1.0.0", true), ("2.0.0+build", true)),
+            CreatePackage("Example.Preview", ("3.0.0-beta.1", true))
+        );
+
+        var result = await SearchAsync("?q=example&prerelease=true" + options);
+        Assert.Equal(hits, result.TotalHits);
+        Assert.Equal(latest, result.Data[0].Version);
+        Assert.Equal($"Description {latest}", result.Data[0].Description);
+    }
+
+    [Fact]
+    public async Task Search_ListsEligibleVersionsWithRegistrationLinksAndDownloads()
+    {
+        var package = CreatePackage(
+            "Example",
+            ("1.10.0+build", true),
+            ("1.9.0", true),
+            ("2.0.0", false)
+        );
+        package.Versions.First().DownloadCount = 32;
+        await SeedAsync(package);
+
+        var result = Assert.Single((await SearchAsync("?semVerLevel=2.0.0")).Data);
+        const string registration = "https://localhost/v3/registration/example/";
+        Assert.Equal(registration + "index.json", result.Registration);
+        Assert.Equal(["1.9.0", "1.10.0+build"], result.Versions.Select(version => version.Version));
+        Assert.Equal(registration + "1.10.0.json", result.Versions[1].Id);
+        Assert.Equal(32L, result.Versions[1].Downloads);
+
+        using var request = new HttpRequestMessage(HttpMethod.Head, "/v3/search");
+        using var response = await _client.SendAsync(request, Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Empty(await response.Content.ReadAsByteArrayAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Search_PackageTypeUsesLatestEligibleVersionAndFiltersBeforePaging()
+    {
+        var mixed = CreatePackage(
+            "Ambiguous",
+            ("1.0.0", true),
+            ("2.0.0", true),
+            ("3.0.0-beta", true)
+        );
+        mixed.Versions.First().PackageTypes = ["DotnetTool"];
+        mixed.Versions.Last().PackageTypes = ["DotnetTool"];
+        var first = CreatePackage("First.Tool", ("1.0.0", true));
+        first.Versions.Single().PackageTypes = ["DotnetTool", "Custom"];
+        var second = CreatePackage("Second.Tool", ("1.0.0", true));
+        second.Versions.Single().PackageTypes = ["DotnetTool"];
+        await SeedAsync(mixed, first, second);
+
+        var stable = await SearchAsync("?packageType=dOtNeTtOoL&skip=1&take=1");
+        Assert.Equal(2, stable.TotalHits);
+        Assert.Equal("Second.Tool", Assert.Single(stable.Data).Id);
+
+        var preview = await SearchAsync("?packageType=dotnettool&prerelease=true");
+        Assert.Equal(3, preview.TotalHits);
+        Assert.Equal("3.0.0-beta", preview.Data[0].Version);
+        Assert.Equal(
+            ["DotnetTool", "Custom"],
+            preview.Data[1].PackageTypes.Select(type => type.Name)
+        );
+
+        var dependency = await SearchAsync("?packageType=Dependency");
+        Assert.Equal("Ambiguous", Assert.Single(dependency.Data).Id);
+        Assert.Empty((await SearchAsync("?packageType=Missing")).Data);
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("?q=")]
     [InlineData("?q=%20%20")]
@@ -219,6 +299,31 @@ public sealed class SearchTests : IDisposable
     {
         using var response = await _client.GetAsync("/v3/autocomplete" + options, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Autocomplete_AppliesPackageTypeToIdSuggestionsBeforePaging()
+    {
+        var first = CreatePackage("First.Tool", ("1.0.0", true));
+        first.Versions.Single().PackageTypes = ["DotnetTool"];
+        var second = CreatePackage("Second.Tool", ("1.0.0", true));
+        second.Versions.Single().PackageTypes = ["DotnetTool", "Custom"];
+        await SeedAsync(CreatePackage("Dependency", ("1.0.0", true)), first, second);
+
+        var result = await _client.GetFromJsonAsync<AutocompleteResponseDto>(
+            "/v3/autocomplete?packageType=dotnettool&skip=1&take=1",
+            Ct
+        );
+        Assert.NotNull(result);
+        Assert.Equal(2, result.TotalHits);
+        Assert.Equal("Second.Tool", Assert.Single(result.Data));
+
+        var versions = await _client.GetFromJsonAsync<AutocompleteResponseDto>(
+            "/v3/autocomplete?id=Dependency&packageType=dotnettool",
+            Ct
+        );
+        Assert.NotNull(versions);
+        Assert.Equal("1.0.0", Assert.Single(versions.Data));
     }
 
     private async Task<SearchResponseDto> SearchAsync(string parameters)
