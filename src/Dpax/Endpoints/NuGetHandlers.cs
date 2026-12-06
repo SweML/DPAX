@@ -22,7 +22,7 @@ public static class NuGetHandlers
     {
         var hostUrl = httpContext.HostUrl();
 
-        var resources = serviceIndexService.IndexResources(hostUrl);
+        var resources = serviceIndexService.IndexResources(hostUrl, httpContext.Request.IsHttps);
 
         var serviceIndex = new ServiceIndexDto() { Version = "3.0.0", Resources = resources };
         return TypedResults.Ok(serviceIndex);

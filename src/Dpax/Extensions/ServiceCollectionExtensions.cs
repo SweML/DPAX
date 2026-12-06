@@ -51,7 +51,30 @@ public static class ServiceCollectionExtensions
             .ValidateOnStart();
 
         services.AddSingleton<IdentificationMiddleware>();
+        services
+            .AddOptions<FeedLinkOptions>()
+            .BindConfiguration(FeedLinkOptions.SectionName)
+            .Validate(
+                options => IsWebLink(options.PackageDetails, requireHttps: true),
+                "FeedLinks:PackageDetails must be an absolute HTTPS URL."
+            )
+            .Validate(
+                options => IsWebLink(options.ReportAbuse, requireHttps: false),
+                "FeedLinks:ReportAbuse must be an absolute HTTP or HTTPS URL."
+            )
+            .Validate(
+                options =>
+                    string.IsNullOrWhiteSpace(options.OwnerDetails)
+                    || (
+                        !string.IsNullOrWhiteSpace(options.Owner)
+                        && IsWebLink(options.OwnerDetails, requireHttps: true)
+                        && options.OwnerDetails.Contains("{owner}", StringComparison.Ordinal)
+                    ),
+                "FeedLinks:OwnerDetails requires FeedLinks:Owner and an absolute HTTPS URL with an {owner} placeholder."
+            )
+            .ValidateOnStart();
         services.AddSingleton<ServiceIndexService>();
+        services.AddSingleton<RepositoryCertificates>();
         services.AddSingleton<IStorageService>(provider =>
         {
             var options = provider.GetRequiredService<IOptions<StorageOptions>>().Value;
@@ -71,4 +94,14 @@ public static class ServiceCollectionExtensions
 
         return services;
     }
+
+    private static bool IsWebLink(string? value, bool requireHttps) =>
+        string.IsNullOrWhiteSpace(value)
+        || (
+            Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri)
+            && (
+                uri.Scheme == Uri.UriSchemeHttps
+                || (!requireHttps && uri.Scheme == Uri.UriSchemeHttp)
+            )
+        );
 }

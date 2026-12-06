@@ -16,6 +16,8 @@ public sealed record SearchResultDto
 
     public IReadOnlyList<string> Authors { get; init; } = [];
 
+    public IReadOnlyList<string> Owners { get; init; } = [];
+
     public IReadOnlyList<string> Tags { get; init; } = [];
 
     public long TotalDownloads { get; init; }
