@@ -13,4 +13,4 @@ dotnet build src/Dpax -c Release
 dotnet run --file scripts/TestNuGetCli.cs
 ```
 
-The check starts a local feed with isolated storage and SQLite under `artifacts/nuget-cli/`. It verifies authenticated push, NuGet package discovery, unlisting via `dotnet nuget delete`, transitive restore from a fresh cache, and search visibility after relisting.
+The check starts a local feed with isolated storage and SQLite under `artifacts/nuget-cli/`. It verifies authenticated push, NuGet package discovery, unlisting via `dotnet nuget delete`, transitive restore from a fresh cache, and search visibility after relisting. The restore also verifies that NuGet Audit reports a sample advisory served by the local feed.

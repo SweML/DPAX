@@ -10,6 +10,10 @@ public static class NuGetEndpoints
 
         group.MapGet("/index.json", NuGetHandlers.ServiceIndex);
         PackageReadEndpoints.Map(group);
+        VulnerabilityEndpoints.Map(
+            group,
+            endpoints.ServiceProvider.GetRequiredService<VulnerabilityFeed>()
+        );
         RepositorySignatureEndpoints.Map(
             group,
             endpoints.ServiceProvider.GetRequiredService<RepositoryCertificates>()

@@ -31,6 +31,17 @@ File.WriteAllText(
 await RunDotnetAsync("restore", "simplelib.csproj", "--configfile", config);
 await RunDotnetAsync("pack", "simplelib.csproj", "-c", "Release", "--no-restore", "-o", workspace);
 
+string advisories = Path.Combine(workspace, "advisories.json");
+File.WriteAllText(
+    advisories,
+    """
+    {
+      "dpax.simplelib": [
+        { "url": "https://dpax.example.test/advisory", "severity": 1, "versions": "[1.0.0]" }
+      ]
+    }
+    """
+);
 var serverStart = DotnetStartInfo(Path.Combine(root, "src/Dpax"), serverDll);
 serverStart.RedirectStandardOutput = true;
 serverStart.Environment["ASPNETCORE_URLS"] = "http://127.0.0.1:0";
@@ -40,6 +51,7 @@ serverStart.Environment["ConnectionStrings__Dpax"] =
     $"Data Source={Path.Combine(workspace, "feed.db")}";
 serverStart.Environment["Storage__RootPath"] = Path.Combine(workspace, "storage");
 serverStart.Environment["Publishing__ApiKey"] = apiKey;
+serverStart.Environment["VulnerabilityInfo__AdvisoryFile"] = advisories;
 serverStart.Environment["Logging__LogLevel__Microsoft.Hosting.Lifetime"] = "Information";
 
 string logPath = Path.Combine(workspace, "server.log");
@@ -80,22 +92,24 @@ finally
 }
 
 Console.WriteLine(
-    "Verified NuGet CLI push, discovery, transitive restore after unlisting, and relisting."
+    "Verified NuGet CLI push, discovery, transitive restore after unlisting, NuGet Audit, and relisting."
 );
 
 async Task VerifyFeedAsync(Uri address)
 {
+    var indexUrl = new Uri(address, "/v3/index.json");
     File.WriteAllText(
         config,
         $"""
         <configuration>
           <packageSources>
             <clear />
-            <add key="Dpax" value="{new Uri(
-            address,
-            "/v3/index.json"
-        )}" allowInsecureConnections="true" />
+            <add key="Dpax" value="{indexUrl}" allowInsecureConnections="true" />
           </packageSources>
+          <auditSources>
+            <clear />
+            <add key="Dpax" value="{indexUrl}" allowInsecureConnections="true" />
+          </auditSources>
         </configuration>
         """
     );
@@ -149,7 +163,8 @@ async Task VerifyFeedAsync(Uri address)
         "--packages",
         restoreCache,
         "--no-http-cache",
-        "-p:NuGetAudit=false"
+        "-p:NuGetAudit=true",
+        "-p:NuGetAuditMode=all"
     );
     byte[] original = File.ReadAllBytes(Path.Combine(workspace, archive));
     byte[] restored = File.ReadAllBytes(
@@ -159,6 +174,13 @@ async Task VerifyFeedAsync(Uri address)
         throw new InvalidOperationException(
             "The restored package differs from the original archive."
         );
+    string assets = Path.Combine(Path.GetDirectoryName(consumer)!, "obj", "project.assets.json");
+    using var restoredAssets = JsonDocument.Parse(File.ReadAllBytes(assets));
+    if (
+        !restoredAssets.RootElement.TryGetProperty("logs", out var logs)
+        || !logs.EnumerateArray().Any(log => log.GetProperty("code").GetString() == "NU1902")
+    )
+        throw new InvalidOperationException("NuGet Audit did not report the configured advisory.");
 
     using var relist = new HttpRequestMessage(HttpMethod.Post, "/v3/package/dpax.simplelib/1.0.0");
     relist.Headers.Add("X-NuGet-ApiKey", apiKey);
