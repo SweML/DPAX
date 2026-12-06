@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.IO.Compression;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -83,6 +84,50 @@ public sealed class PublishPackageTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Empty(StoredFiles);
+    }
+
+    [Fact]
+    public async Task PackageDownload_SupportsRangesAndConditionalReads()
+    {
+        byte[] archive = CreatePackage();
+        using var upload = CreateUpload(archive);
+        using var published = await _client.PutAsync("/v3/package", upload, Ct);
+        Assert.Equal(HttpStatusCode.Created, published.StatusCode);
+
+        const string path = "/v3/flatcontainer/example/1.0.0/example.1.0.0.nupkg";
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Range = new RangeHeaderValue(10, 19);
+        using var partial = await _client.SendAsync(request, Ct);
+        Assert.Equal(HttpStatusCode.PartialContent, partial.StatusCode);
+        Assert.Equal(
+            new ContentRangeHeaderValue(10, 19, archive.Length),
+            partial.Content.Headers.ContentRange
+        );
+        Assert.Equal(archive[10..20], await partial.Content.ReadAsByteArrayAsync(Ct));
+
+        using var outOfBounds = new HttpRequestMessage(HttpMethod.Get, path);
+        outOfBounds.Headers.Range = new RangeHeaderValue(archive.Length, null);
+        using var invalid = await _client.SendAsync(outOfBounds, Ct);
+        Assert.Equal(HttpStatusCode.RequestedRangeNotSatisfiable, invalid.StatusCode);
+
+        using var conditional = new HttpRequestMessage(HttpMethod.Get, path);
+        Assert.NotNull(partial.Content.Headers.LastModified);
+        string sha512 = Convert.ToBase64String(SHA512.HashData(archive));
+        Assert.Equal(
+            sha512,
+            await _database.PackageVersions.Select(version => version.PackageSha512).SingleAsync(Ct)
+        );
+        Assert.Equal($"\"{sha512}\"", partial.Headers.ETag?.Tag);
+        conditional.Headers.IfNoneMatch.Add(partial.Headers.ETag!);
+        using var cached = await _client.SendAsync(conditional, Ct);
+        Assert.Equal(HttpStatusCode.NotModified, cached.StatusCode);
+        Assert.Empty(await cached.Content.ReadAsByteArrayAsync(Ct));
+
+        Assert.Equal(archive, await _client.GetByteArrayAsync(path, Ct));
+        Assert.Equal(
+            1,
+            await _database.PackageVersions.Select(version => version.DownloadCount).SingleAsync(Ct)
+        );
     }
 
     [Fact]

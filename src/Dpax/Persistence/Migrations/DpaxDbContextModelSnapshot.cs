@@ -15,7 +15,7 @@ partial class DpaxDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261205145738_IndexPackageAssetLinks";
+    public override string LastMigrationId => "20261205150444_StorePackageHashes";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -119,6 +119,9 @@ partial class DpaxDbContextModelSnapshot : ModelSnapshot
                     .UseCollation("NOCASE");
 
                 b.Property<Guid>("PackageId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("PackageSha512")
                     .HasColumnType("TEXT");
 
                 b.Property<long>("PackageSizeBytes")

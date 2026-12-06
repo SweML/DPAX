@@ -2,6 +2,7 @@ using Dpax.Extensions;
 using Dpax.Results;
 using Dpax.Services.Package;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Net.Http.Headers;
 
 namespace Dpax.Endpoints;
 
@@ -171,13 +172,28 @@ internal static class PackageReadHandlers
         )
             return TypedResults.NotFound();
 
-        var stream = await service.OpenPackageAsync(
-            identity,
-            HttpMethods.IsGet(http.Request.Method),
-            ct
+        var package = await service.OpenPackageDownloadAsync(identity, ct);
+        if (package is null)
+            return TypedResults.NotFound();
+
+        if (HttpMethods.IsGet(http.Request.Method))
+        {
+            http.Response.OnStarting(() =>
+                http.Response.StatusCode == StatusCodes.Status200OK
+                    ? service.CountDownloadAsync(package.VersionId, ct)
+                    : Task.CompletedTask
+            );
+        }
+
+        return TypedResults.File(
+            package.Stream,
+            "application/octet-stream",
+            fileName,
+            lastModified: package.PublishedAt,
+            entityTag: package.Sha512 is null
+                ? null
+                : new EntityTagHeaderValue($"\"{package.Sha512}\""),
+            enableRangeProcessing: true
         );
-        return stream is null
-            ? TypedResults.NotFound()
-            : TypedResults.File(stream, "application/octet-stream", fileName);
     }
 }

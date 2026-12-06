@@ -25,5 +25,6 @@ public sealed class PackageVersion
     public bool IsListed { get; set; } = true;
     public DateTimeOffset PublishedAtUtc { get; set; } = DateTimeOffset.UtcNow;
     public long PackageSizeBytes { get; set; }
+    public string? PackageSha512 { get; set; }
     public long DownloadCount { get; set; }
 }
