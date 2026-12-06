@@ -52,6 +52,34 @@ public sealed class SearchTests : IDisposable
     }
 
     [Fact]
+    public async Task Search_MatchesMetadataFromEligibleVersionsWhileAutocompleteMatchesIds()
+    {
+        var titled = CreatePackage("First", ("1.0.0", true), ("2.0.0", true));
+        titled.Versions.First().Title = "Example Gateway";
+        var described = CreatePackage("Second", ("1.0.0", true));
+        described.Versions.Single().Description = "This is an Example gateway";
+        var tagged = CreatePackage("Third", ("1.0.0", true));
+        tagged.Versions.Single().Tags = "logging, EXAMPLE";
+        var hidden = CreatePackage("Fourth", ("1.0.0", false), ("2.0.0", true));
+        hidden.Versions.First().Title = "Example";
+        var preview = CreatePackage("Fifth", ("1.0.0-beta", true));
+        preview.Versions.Single().Title = "Example";
+        await SeedAsync(titled, described, tagged, hidden, preview);
+
+        var results = await SearchAsync("?q=eXample&skip=1&take=1");
+        Assert.Equal(3, results.TotalHits);
+        Assert.Equal("Second", Assert.Single(results.Data).Id);
+        Assert.Equal(4, (await SearchAsync("?q=example&prerelease=true")).TotalHits);
+
+        var autocomplete = await _client.GetFromJsonAsync<AutocompleteResponseDto>(
+            "/v3/autocomplete?q=example",
+            Ct
+        );
+        Assert.NotNull(autocomplete);
+        Assert.Empty(autocomplete.Data);
+    }
+
+    [Fact]
     public async Task Search_AdvertisesTheConfiguredFeedOwnerAndProfileTemplate()
     {
         await SeedAsync(CreatePackage("Example", ("1.0.0", true)));

@@ -90,7 +90,8 @@ public static class PackageReader
                         Value("title"),
                         Value("tags"),
                         Value("projectUrl"),
-                        ReadPackageTypes(metadata)
+                        ReadPackageTypes(metadata),
+                        RequiresSemVer2(metadata, version)
                     )
                 ),
                 Failure<InvalidPackage> failure => new Failure<InvalidPackage>(failure.Error),
@@ -105,6 +106,21 @@ public static class PackageReader
             return new Failure<InvalidPackage>(new InvalidPackage(ex.Message));
         }
     }
+
+    private static bool RequiresSemVer2(XElement metadata, string version)
+    {
+        var ns = metadata.Name.Namespace;
+        return NuGetVersion.Parse(version).IsSemVer2
+            || metadata
+                .Elements(ns + "dependencies")
+                .Descendants(ns + "dependency")
+                .Any(dependency => RequiresSemVer2((string?)dependency.Attribute("version")));
+    }
+
+    internal static bool RequiresSemVer2(string? range) =>
+        !string.IsNullOrWhiteSpace(range)
+        && VersionRange.TryParse(range, out var parsed)
+        && (parsed.MinVersion?.IsSemVer2 == true || parsed.MaxVersion?.IsSemVer2 == true);
 
     private static void ValidateSymbolArchive(ZipArchive archive)
     {

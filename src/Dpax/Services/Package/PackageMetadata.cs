@@ -8,5 +8,6 @@ public sealed record PackageMetadata(
     string? Title,
     string? Tags,
     string? ProjectUrl,
-    string[] PackageTypes
+    string[] PackageTypes,
+    bool RequiresSemVer2
 );
