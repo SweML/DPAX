@@ -7,6 +7,7 @@ public sealed class DpaxDbContext(DbContextOptions<DpaxDbContext> options) : DbC
 {
     public DbSet<Package> Packages => Set<Package>();
     public DbSet<PackageVersion> PackageVersions => Set<PackageVersion>();
+    public DbSet<CatalogEvent> CatalogEvents => Set<CatalogEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -48,5 +49,15 @@ public sealed class DpaxDbContext(DbContextOptions<DpaxDbContext> options) : DbC
                 value => value.UtcTicks,
                 value => new DateTimeOffset(value, TimeSpan.Zero)
             );
+
+        var catalogEvents = modelBuilder.Entity<CatalogEvent>();
+        catalogEvents.HasKey(entry => entry.Id);
+        catalogEvents.Property(entry => entry.Id).ValueGeneratedNever();
+        catalogEvents.HasIndex(entry => entry.Sequence).IsUnique();
+        catalogEvents
+            .HasOne(entry => entry.PackageVersion)
+            .WithMany()
+            .HasForeignKey(entry => entry.PackageVersionId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

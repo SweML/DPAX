@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.IO.Compression;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
@@ -81,6 +82,62 @@ public sealed class PublishPackageTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Empty(StoredFiles);
+    }
+
+    [Fact]
+    public async Task Catalog_PreservesPublishAndListingHistoryWithPackageHashes()
+    {
+        var index = await _client.GetFromJsonAsync<ServiceIndexDto>("/v3/index.json", Ct);
+        Assert.NotNull(index);
+        var resource = Assert.Single(index.Resources, resource => resource.Type == "Catalog/3.0.0");
+        var empty = await _client.GetFromJsonAsync<CatalogIndexDto>(resource.Id, Ct);
+        Assert.NotNull(empty);
+        Assert.Empty(empty.Items);
+
+        byte[] archive = CreatePackage();
+        using var upload = CreateUpload(archive);
+        using var publish = await _client.PutAsync("/v3/package", upload, Ct);
+        Assert.Equal(HttpStatusCode.Created, publish.StatusCode);
+
+        const string listingPath = "/v3/package/example/1.0.0";
+        using var unlist = await _client.DeleteAsync(listingPath, Ct);
+        using var repeat = await _client.DeleteAsync(listingPath, Ct);
+        using var relist = await _client.PostAsync(listingPath, null, Ct);
+        Assert.Equal(HttpStatusCode.NoContent, unlist.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, repeat.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, relist.StatusCode);
+
+        var history = await _client.GetFromJsonAsync<CatalogIndexDto>(resource.Id, Ct);
+        Assert.NotNull(history);
+        var summary = Assert.Single(history.Items);
+        Assert.Equal(3, summary.Count);
+        var page = await _client.GetFromJsonAsync<CatalogPageDto>(summary.Url, Ct);
+        Assert.NotNull(page);
+        Assert.Equal(resource.Id, page.Parent);
+        Assert.Equal(history.CommitId, page.Items[^1].CommitId);
+        Assert.Equal(3, page.Items.Select(item => item.CommitTimeStamp).Distinct().Count());
+        Assert.Equal(page.Items.OrderBy(item => item.CommitTimeStamp), page.Items);
+
+        var listed = new List<bool>();
+        foreach (var item in page.Items)
+        {
+            Assert.Equal("nuget:PackageDetails", item.Type);
+            var leaf = await _client.GetFromJsonAsync<CatalogPackageDetailsDto>(item.Url, Ct);
+            Assert.NotNull(leaf);
+            Assert.Equal("Example", leaf.Id);
+            Assert.Equal("1.0.0", leaf.Version);
+            Assert.Equal(item.CommitId, leaf.CommitId);
+            Assert.Equal("SHA512", leaf.PackageHashAlgorithm);
+            Assert.Equal(Convert.ToBase64String(SHA512.HashData(archive)), leaf.PackageHash);
+            Assert.Equal(archive.LongLength, leaf.PackageSize);
+            listed.Add(leaf.Listed);
+        }
+
+        Assert.Equal([true, false, true], listed);
+        Assert.Equal(
+            0,
+            await _database.PackageVersions.Select(version => version.DownloadCount).SingleAsync(Ct)
+        );
     }
 
     [Fact]
