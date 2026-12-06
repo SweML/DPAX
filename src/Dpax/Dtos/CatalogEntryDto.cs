@@ -13,5 +13,8 @@ public sealed record CatalogEntryDto(
     string? ProjectUrl,
     bool Listed,
     DateTimeOffset Published,
-    IReadOnlyList<RegistrationDependencyGroupDto> DependencyGroups
+    IReadOnlyList<RegistrationDependencyGroupDto> DependencyGroups,
+    string? IconUrl,
+    string? LicenseUrl,
+    string? LicenseExpression
 );

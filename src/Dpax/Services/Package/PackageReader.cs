@@ -10,6 +10,8 @@ namespace Dpax.Services.Package;
 
 public static class PackageReader
 {
+    private const int MaxEmbeddedFileBytes = 1024 * 1024;
+
     private static XDocument ReadManifest(ZipArchive archive, long maximumManifestBytes)
     {
         using var manifestStream = FindManifest(archive, maximumManifestBytes).Open();
@@ -91,7 +93,8 @@ public static class PackageReader
                         Value("tags"),
                         Value("projectUrl"),
                         ReadPackageTypes(metadata),
-                        RequiresSemVer2(metadata, version)
+                        RequiresSemVer2(metadata, version),
+                        ReadAssetLinks(archive, metadata)
                     )
                 ),
                 Failure<InvalidPackage> failure => new Failure<InvalidPackage>(failure.Error),
@@ -223,19 +226,81 @@ public static class PackageReader
         }
     }
 
-    internal static async Task<byte[]?> ReadReadmeAsync(
+    internal static async Task<byte[]?> ReadEmbeddedFileAsync(
         Stream packageStream,
         long maximumManifestBytes,
+        string elementName,
         CancellationToken ct
     )
     {
-        const int maxReadmeBytes = 1024 * 1024;
         using var archive = new ZipArchive(packageStream, ZipArchiveMode.Read, leaveOpen: true);
         var metadata = ReadRequiredMetadata(archive, maximumManifestBytes);
-        string? path = metadata
-            .Element(metadata.Name.Namespace + "readme")
-            ?.Value.Trim()
-            .Replace('\\', '/');
+        var element = metadata.Element(metadata.Name.Namespace + elementName);
+        if (elementName == "license" && (string?)element?.Attribute("type") != "file")
+            return null;
+
+        var entry = FindEmbeddedFile(archive, element?.Value);
+        if (entry is null)
+            return null;
+
+        using var stream = entry.Open();
+        using var limitedFile = new LimitedReadStream(stream, MaxEmbeddedFileBytes);
+        using var result = new MemoryStream();
+        try
+        {
+            await limitedFile.CopyToAsync(result, ct);
+            return result.ToArray();
+        }
+        catch (ReadLimitExceededException)
+        {
+            return null;
+        }
+    }
+
+    private static PackageAssetLinks ReadAssetLinks(ZipArchive archive, XElement metadata)
+    {
+        var ns = metadata.Name.Namespace;
+        string? icon = WebUrl(metadata.Element(ns + "iconUrl"));
+        var embeddedIcon = FindEmbeddedFile(archive, metadata.Element(ns + "icon")?.Value);
+        if (embeddedIcon is not null)
+        {
+            using var stream = embeddedIcon.Open();
+            Span<byte> header = stackalloc byte[8];
+            int count = stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false);
+            if (PackageAssetLinks.IconContentType(header[..count]) is not null)
+                icon = "icon";
+        }
+
+        string? license = WebUrl(metadata.Element(ns + "licenseUrl"));
+        string? expression = null;
+        var element = metadata.Element(ns + "license");
+        switch ((string?)element?.Attribute("type"))
+        {
+            case "file" when FindEmbeddedFile(archive, element.Value) is not null:
+                license = "license";
+                break;
+            case "expression" when !string.IsNullOrWhiteSpace(element.Value):
+                expression = element.Value.Trim();
+                license = "https://licenses.nuget.org/" + Uri.EscapeDataString(expression);
+                break;
+        }
+
+        return new PackageAssetLinks(icon, license, expression);
+
+        static string? WebUrl(XElement? element)
+        {
+            string? value = element?.Value.Trim();
+            return
+                Uri.TryCreate(value, UriKind.Absolute, out var uri)
+                && uri.Scheme is "http" or "https"
+                ? value
+                : null;
+        }
+    }
+
+    private static ZipArchiveEntry? FindEmbeddedFile(ZipArchive archive, string? value)
+    {
+        string? path = value?.Trim().Replace('\\', '/');
         if (string.IsNullOrEmpty(path))
             return null;
 
@@ -245,21 +310,7 @@ public static class PackageReader
 
         string escaped = string.Join('/', segments.Select(Uri.EscapeDataString));
         var entry = archive.GetEntry(path) ?? archive.GetEntry(escaped);
-        if (entry is null || entry.Length > maxReadmeBytes)
-            return null;
-
-        using var stream = entry.Open();
-        using var limitedReadme = new LimitedReadStream(stream, maxReadmeBytes);
-        using var result = new MemoryStream();
-        try
-        {
-            await limitedReadme.CopyToAsync(result, ct);
-            return result.ToArray();
-        }
-        catch (ReadLimitExceededException)
-        {
-            return null;
-        }
+        return entry is not null && entry.Length <= MaxEmbeddedFileBytes ? entry : null;
     }
 
     private static XElement ReadRequiredMetadata(ZipArchive archive, long maximumManifestBytes)

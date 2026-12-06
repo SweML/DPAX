@@ -7,5 +7,7 @@ public sealed record RegistrationPageDto(
     int Count,
     string Lower,
     string Upper,
-    IReadOnlyList<RegistrationLeafDto> Items
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        IReadOnlyList<RegistrationLeafDto>? Items,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Parent = null
 );

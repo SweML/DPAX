@@ -18,7 +18,7 @@ internal static class PackageReadHandlers
         if (PackageIdentityValidator.Validate(id, version) is not Success<PackageIdentity> valid)
             return TypedResults.NotFound();
 
-        var readme = await service.GetReadmeAsync(valid.Value, ct);
+        var readme = await service.GetEmbeddedFileAsync(valid.Value, "readme", ct);
         if (readme is null)
             return TypedResults.NotFound();
 
@@ -44,6 +44,36 @@ internal static class PackageReadHandlers
             ct
         );
         return http.ReadJson(index);
+    }
+
+    internal static async Task<IResult> RegistrationPage(
+        string id,
+        string lower,
+        string upper,
+        HttpContext http,
+        PackageRegistrationService service,
+        CancellationToken ct
+    )
+    {
+        if (
+            PackageIdentityValidator.Validate(id, lower) is not Success<PackageIdentity> start
+            || PackageIdentityValidator.Validate(id, upper) is not Success<PackageIdentity> end
+        )
+            return TypedResults.NotFound();
+
+        var baseUrl = http.HostUrl();
+        var hive = http.GetEndpoint()!
+            .Metadata.GetRequiredMetadata<PackageReadEndpoints.RegistrationHive>();
+        return http.ReadJson(
+            await service.GetPageAsync(
+                start.Value,
+                end.Value,
+                baseUrl + hive.Path,
+                baseUrl + PackageReadEndpoints.ContentPath,
+                hive.IncludeSemVer2,
+                ct
+            )
+        );
     }
 
     internal static async Task<IResult> RegistrationLeaf(
@@ -95,6 +125,23 @@ internal static class PackageReadHandlers
 
         var identity = valid.Value;
         var normalizedId = identity.Id.ToLowerInvariant();
+        if (fileName is "icon" or "license")
+        {
+            var bytes = await service.GetEmbeddedFileAsync(identity, fileName, ct);
+            if (bytes is null)
+                return TypedResults.NotFound();
+
+            var contentType =
+                fileName == "icon"
+                    ? PackageAssetLinks.IconContentType(bytes)
+                    : "text/plain; charset=utf-8";
+            if (contentType is null)
+                return TypedResults.NotFound();
+
+            http.Response.Headers.XContentTypeOptions = "nosniff";
+            return TypedResults.Bytes(bytes, contentType);
+        }
+
         if (fileName.Equals(normalizedId + ".nuspec", StringComparison.OrdinalIgnoreCase))
         {
             var manifest = await service.GetManifestAsync(identity, ct);

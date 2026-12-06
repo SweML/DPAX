@@ -8,6 +8,7 @@ using System.Xml.Linq;
 using Dpax.Configuration;
 using Dpax.Dtos;
 using Dpax.Persistence;
+using Dpax.Persistence.Entities;
 using Dpax.Results;
 using Dpax.Services;
 using Dpax.Services.Package;
@@ -82,6 +83,114 @@ public sealed class PublishPackageTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Empty(StoredFiles);
+    }
+
+    [Fact]
+    public async Task Registration_AdvertisesBoundedPagesForLongVersionHistories()
+    {
+        var package = new Package
+        {
+            DisplayId = "LongHistory",
+            NormalizedId = "longhistory",
+            Versions = Enumerable
+                .Range(0, 129)
+                .Reverse()
+                .Select(index => new PackageVersion
+                {
+                    Version = $"1.0.{index}",
+                    NormalizedVersion = $"1.0.{index}",
+                    Authors = "Dpax",
+                    Description = string.Empty,
+                    RequiresSemVer2 = false,
+                    IsListed = index != 64,
+                })
+                .ToArray(),
+        };
+        _database.Packages.Add(package);
+        await _database.SaveChangesAsync(Ct);
+
+        const string path = "/v3/registration/longhistory/index.json";
+        var index = await _client.GetFromJsonAsync<RegistrationIndexDto>(path, Ct);
+        Assert.NotNull(index);
+        Assert.Equal(3, index.Count);
+        Assert.Equal([64, 64, 1], index.Items.Select(page => page.Count));
+        Assert.All(index.Items, page => Assert.Null(page.Items));
+        Assert.Equal("1.0.63", index.Items[0].Upper);
+        Assert.Equal("1.0.64", index.Items[1].Lower);
+
+        var page = await _client.GetFromJsonAsync<RegistrationPageDto>(index.Items[1].Url, Ct);
+        Assert.NotNull(page);
+        Assert.Equal("https://localhost" + path, page.Parent);
+        Assert.NotNull(page.Items);
+        Assert.Equal(64, page.Items.Count);
+        Assert.Equal("1.0.64", page.Items[0].CatalogEntry.Version);
+        Assert.False(page.Items[0].Listed);
+        Assert.Equal("1.0.127", page.Items[^1].CatalogEntry.Version);
+    }
+
+    [Fact]
+    public async Task PackageAssets_AreLinkedFromSearchAndRegistrationAndServedSafely()
+    {
+        const string embedded = """
+            <package><metadata><id>Embedded</id><version>1.0.0</version>
+              <icon>images/icon.png</icon>
+              <license type="file">LICENSE.txt</license>
+            </metadata></package>
+            """;
+        const string expression = """
+            <package><metadata><id>Expression</id><version>1.0.0</version>
+              <license type="expression">MIT OR Apache-2.0</license>
+            </metadata></package>
+            """;
+        byte[] icon = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jC1sAAAAASUVORK5CYII="
+        );
+        byte[] license = Encoding.UTF8.GetBytes("Test license.");
+        using var embeddedUpload = CreateUpload(
+            CreatePackageWithFiles(embedded, ("images/icon.png", icon), ("LICENSE.txt", license))
+        );
+        using var embeddedPublish = await _client.PutAsync("/v3/package", embeddedUpload, Ct);
+        Assert.Equal(HttpStatusCode.Created, embeddedPublish.StatusCode);
+
+        using var expressionUpload = CreateUpload(CreatePackage(expression));
+        using var expressionPublish = await _client.PutAsync("/v3/package", expressionUpload, Ct);
+        Assert.Equal(HttpStatusCode.Created, expressionPublish.StatusCode);
+
+        var search = await _client.GetFromJsonAsync<SearchResponseDto>("/v3/search", Ct);
+        Assert.NotNull(search);
+        var embeddedResult = Assert.Single(search.Data, result => result.Id == "Embedded");
+        const string packageContent = "https://localhost/v3/flatcontainer/embedded/1.0.0/";
+        Assert.Equal(packageContent + "icon", embeddedResult.IconUrl);
+        Assert.Equal(packageContent + "license", embeddedResult.LicenseUrl);
+        using var iconResponse = await _client.GetAsync(embeddedResult.IconUrl, Ct);
+        Assert.Equal("image/png", iconResponse.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(icon, await iconResponse.Content.ReadAsByteArrayAsync(Ct));
+        using var licenseResponse = await _client.GetAsync(embeddedResult.LicenseUrl, Ct);
+        Assert.Equal("text/plain", licenseResponse.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(
+            "nosniff",
+            Assert.Single(licenseResponse.Headers.GetValues("X-Content-Type-Options"))
+        );
+        Assert.Equal(license, await licenseResponse.Content.ReadAsByteArrayAsync(Ct));
+
+        var expressionResult = Assert.Single(search.Data, result => result.Id == "Expression");
+        Assert.Equal(
+            "https://licenses.nuget.org/MIT%20OR%20Apache-2.0",
+            expressionResult.LicenseUrl
+        );
+        var leaf = await _client.GetFromJsonAsync<RegistrationLeafDto>(
+            expressionResult.Versions[0].Id,
+            Ct
+        );
+        Assert.NotNull(leaf);
+        Assert.Equal(expressionResult.LicenseUrl, leaf.CatalogEntry.LicenseUrl);
+        Assert.Equal("MIT OR Apache-2.0", leaf.CatalogEntry.LicenseExpression);
+
+        using var noEmbeddedLicense = await _client.GetAsync(
+            "/v3/flatcontainer/expression/1.0.0/license",
+            Ct
+        );
+        Assert.Equal(HttpStatusCode.NotFound, noEmbeddedLicense.StatusCode);
     }
 
     [Fact]
@@ -424,6 +533,7 @@ public sealed class PublishPackageTests : IDisposable
             var page = Assert.Single(registration.Items);
             Assert.Equal("1.0.0", page.Lower);
             Assert.Equal(resource == modern ? "3.0.0" : "1.0.0", page.Upper);
+            Assert.NotNull(page.Items);
             Assert.Equal(resource == modern ? 3 : 1, page.Items.Count);
             Assert.Equal(resource.Id + "example/1.0.0.json", page.Items[0].Url);
 
@@ -613,6 +723,7 @@ public sealed class PublishPackageTests : IDisposable
         );
         Assert.NotNull(index);
         var versions = Assert.Single(index.Items).Items;
+        Assert.NotNull(versions);
         var groups = versions[0].CatalogEntry.DependencyGroups;
         Assert.Equal("net8.0", groups[0].TargetFramework);
         Assert.Equal(
@@ -1180,6 +1291,15 @@ public sealed class PublishPackageTests : IDisposable
     private static byte[] CreatePackage(
         string? manifest = null,
         params (string Path, string Content)[] entries
+    ) =>
+        CreatePackageWithFiles(
+            manifest,
+            entries.Select(entry => (entry.Path, Encoding.UTF8.GetBytes(entry.Content))).ToArray()
+        );
+
+    private static byte[] CreatePackageWithFiles(
+        string? manifest,
+        params (string Path, byte[] Content)[] entries
     )
     {
         using var package = new MemoryStream();
@@ -1202,8 +1322,8 @@ public sealed class PublishPackageTests : IDisposable
 
             foreach (var entry in entries)
             {
-                using var writer = new StreamWriter(archive.CreateEntry(entry.Path).Open());
-                writer.Write(entry.Content);
+                using var stream = archive.CreateEntry(entry.Path).Open();
+                stream.Write(entry.Content);
             }
         }
         return package.ToArray();

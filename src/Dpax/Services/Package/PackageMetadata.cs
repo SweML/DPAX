@@ -9,5 +9,6 @@ public sealed record PackageMetadata(
     string? Tags,
     string? ProjectUrl,
     string[] PackageTypes,
-    bool RequiresSemVer2
+    bool RequiresSemVer2,
+    PackageAssetLinks Assets
 );

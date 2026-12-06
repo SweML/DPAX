@@ -67,6 +67,11 @@ internal static class PackageReadEndpoints
             PackageReadHandlers.RegistrationIndex
         );
         registration.MapMethods(
+            "/{id}/page/{lower}/{upper}.json",
+            ReadMethods,
+            PackageReadHandlers.RegistrationPage
+        );
+        registration.MapMethods(
             "/{id}/{version}.json",
             ReadMethods,
             PackageReadHandlers.RegistrationLeaf
