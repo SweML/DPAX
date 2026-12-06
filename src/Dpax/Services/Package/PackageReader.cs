@@ -1,16 +1,17 @@
 using System.IO.Compression;
 using System.Xml;
 using System.Xml.Linq;
+using Dpax.Dtos;
 using Dpax.IO;
 using Dpax.Results;
+using NuGet.Versioning;
 
 namespace Dpax.Services.Package;
 
 public static class PackageReader
 {
-    private static XDocument ReadManifest(Stream packageStream, long maximumManifestBytes)
+    private static XDocument ReadManifest(ZipArchive archive, long maximumManifestBytes)
     {
-        using var archive = new ZipArchive(packageStream, ZipArchiveMode.Read, leaveOpen: true);
         using var manifestStream = FindManifest(archive, maximumManifestBytes).Open();
         using var limitedManifest = new LimitedReadStream(manifestStream, maximumManifestBytes);
         using var xmlReader = XmlReader.Create(
@@ -70,7 +71,8 @@ public static class PackageReader
     {
         try
         {
-            var metadata = ReadRequiredMetadata(packageStream, maximumManifestBytes);
+            using var archive = new ZipArchive(packageStream, ZipArchiveMode.Read, leaveOpen: true);
+            var metadata = ReadRequiredMetadata(archive, maximumManifestBytes);
             var id = metadata.Element(metadata.Name.Namespace + "id")!.Value.Trim();
             var version = metadata.Element(metadata.Name.Namespace + "version")!.Value.Trim();
 
@@ -114,9 +116,98 @@ public static class PackageReader
         return names.Length == 0 ? ["Dependency"] : names;
     }
 
-    private static XElement ReadRequiredMetadata(Stream packageStream, long maximumManifestBytes)
+    internal static IReadOnlyList<RegistrationDependencyGroupDto> ReadDependencyGroups(
+        Stream packageStream,
+        long maximumManifestBytes
+    )
     {
-        var manifest = ReadManifest(packageStream, maximumManifestBytes);
+        using var archive = new ZipArchive(packageStream, ZipArchiveMode.Read, leaveOpen: true);
+        var metadata = ReadRequiredMetadata(archive, maximumManifestBytes);
+        var ns = metadata.Name.Namespace;
+        var dependencies = metadata.Element(ns + "dependencies");
+        if (dependencies is null)
+            return [];
+
+        var groups = new List<RegistrationDependencyGroupDto>();
+        var ungrouped = ReadDependencies(dependencies);
+        if (ungrouped.Length > 0)
+            groups.Add(new RegistrationDependencyGroupDto(null, ungrouped));
+
+        foreach (var group in dependencies.Elements(ns + "group"))
+        {
+            string? framework = ((string?)group.Attribute("targetFramework"))?.Trim();
+            groups.Add(
+                new RegistrationDependencyGroupDto(
+                    string.IsNullOrEmpty(framework) ? null : framework,
+                    ReadDependencies(group)
+                )
+            );
+        }
+
+        return groups;
+
+        RegistrationDependencyDto[] ReadDependencies(XElement parent)
+        {
+            var result = new List<RegistrationDependencyDto>();
+            foreach (var dependency in parent.Elements(ns + "dependency"))
+            {
+                string? id = ((string?)dependency.Attribute("id"))?.Trim();
+                if (string.IsNullOrEmpty(id))
+                    continue;
+
+                string? version = ((string?)dependency.Attribute("version"))?.Trim();
+                if (string.IsNullOrEmpty(version))
+                    result.Add(new RegistrationDependencyDto(id, null));
+                else if (VersionRange.TryParse(version, out var range))
+                    result.Add(new RegistrationDependencyDto(id, range.ToNormalizedString()));
+            }
+
+            return result.ToArray();
+        }
+    }
+
+    internal static async Task<byte[]?> ReadReadmeAsync(
+        Stream packageStream,
+        long maximumManifestBytes,
+        CancellationToken ct
+    )
+    {
+        const int maxReadmeBytes = 1024 * 1024;
+        using var archive = new ZipArchive(packageStream, ZipArchiveMode.Read, leaveOpen: true);
+        var metadata = ReadRequiredMetadata(archive, maximumManifestBytes);
+        string? path = metadata
+            .Element(metadata.Name.Namespace + "readme")
+            ?.Value.Trim()
+            .Replace('\\', '/');
+        if (string.IsNullOrEmpty(path))
+            return null;
+
+        var segments = path.Split('/');
+        if (segments.Any(segment => segment is "" or "." or ".."))
+            return null;
+
+        string escaped = string.Join('/', segments.Select(Uri.EscapeDataString));
+        var entry = archive.GetEntry(path) ?? archive.GetEntry(escaped);
+        if (entry is null || entry.Length > maxReadmeBytes)
+            return null;
+
+        using var stream = entry.Open();
+        using var limitedReadme = new LimitedReadStream(stream, maxReadmeBytes);
+        using var result = new MemoryStream();
+        try
+        {
+            await limitedReadme.CopyToAsync(result, ct);
+            return result.ToArray();
+        }
+        catch (ReadLimitExceededException)
+        {
+            return null;
+        }
+    }
+
+    private static XElement ReadRequiredMetadata(ZipArchive archive, long maximumManifestBytes)
+    {
+        var manifest = ReadManifest(archive, maximumManifestBytes);
 
         var root = manifest.Root ?? throw new InvalidDataException("Manifest is empty.");
 
