@@ -49,10 +49,7 @@ internal static class RepositorySignatureEndpoints
         if (!http.Request.IsHttps)
             return TypedResults.NotFound();
         if (HttpMethods.IsHead(http.Request.Method))
-        {
-            http.Response.ContentType = "application/json; charset=utf-8";
-            return TypedResults.Ok();
-        }
+            return http.JsonHead();
 
         string host = http.HostUrl();
         var signingCertificates = certificates.Entries.Select(entry => new

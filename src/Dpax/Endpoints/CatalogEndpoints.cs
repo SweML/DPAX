@@ -22,31 +22,19 @@ internal static class CatalogEndpoints
         HttpContext http,
         CatalogService service,
         CancellationToken ct
-    ) => Json(await service.GetIndexAsync(http.HostUrl() + Path, ct), http);
+    ) => http.ReadJson(await service.GetIndexAsync(http.HostUrl() + Path, ct));
 
     private static async Task<IResult> Page(
         long page,
         HttpContext http,
         CatalogService service,
         CancellationToken ct
-    ) => Json(await service.GetPageAsync(page, http.HostUrl() + Path, ct), http);
+    ) => http.ReadJson(await service.GetPageAsync(page, http.HostUrl() + Path, ct));
 
     private static async Task<IResult> Leaf(
         Guid id,
         HttpContext http,
         CatalogService service,
         CancellationToken ct
-    ) => Json(await service.GetLeafAsync(id, http.HostUrl() + Path, ct), http);
-
-    private static IResult Json<T>(T? content, HttpContext http)
-        where T : class
-    {
-        if (content is null)
-            return TypedResults.NotFound();
-        if (!HttpMethods.IsHead(http.Request.Method))
-            return TypedResults.Ok(content);
-
-        http.Response.ContentType = "application/json; charset=utf-8";
-        return TypedResults.Ok();
-    }
+    ) => http.ReadJson(await service.GetLeafAsync(id, http.HostUrl() + Path, ct));
 }

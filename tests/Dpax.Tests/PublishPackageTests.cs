@@ -85,6 +85,40 @@ public sealed class PublishPackageTests : IDisposable
     }
 
     [Fact]
+    public async Task NuGetJsonResources_HeadReturnsStatusAndHeadersWithoutBody()
+    {
+        using var upload = CreateUpload(CreatePackage());
+        using var published = await _client.PutAsync("/v3/package", upload, Ct);
+        Assert.Equal(HttpStatusCode.Created, published.StatusCode);
+
+        foreach (
+            string path in new[]
+            {
+                "/v3/index.json",
+                "/v3/search",
+                "/v3/autocomplete?id=example",
+                "/v3/flatcontainer/example/index.json",
+                "/v3/registration/example/index.json",
+                "/v3/registration/example/1.0.0.json",
+            }
+        )
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Head, path);
+            using var response = await _client.SendAsync(request, Ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+            Assert.Empty(await response.Content.ReadAsByteArrayAsync(Ct));
+        }
+
+        using var missing = new HttpRequestMessage(
+            HttpMethod.Head,
+            "/v3/registration/missing/index.json"
+        );
+        using var notFound = await _client.SendAsync(missing, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, notFound.StatusCode);
+    }
+
+    [Fact]
     public async Task Discovery_IndexesAndBackfillsSemVer2DependencyRanges()
     {
         const string manifest = """
