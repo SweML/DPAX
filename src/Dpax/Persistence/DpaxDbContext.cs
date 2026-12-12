@@ -1,15 +1,19 @@
 using Dpax.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
 
 namespace Dpax.Persistence;
 
-public sealed class DpaxDbContext(DbContextOptions<DpaxDbContext> options) : DbContext(options)
+public sealed class DpaxDbContext(DbContextOptions<DpaxDbContext> options)
+    : IdentityDbContext<IdentityUser>(options)
 {
     public DbSet<Package> Packages => Set<Package>();
     public DbSet<PackageVersion> PackageVersions => Set<PackageVersion>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        base.OnModelCreating(modelBuilder);
         var packages = modelBuilder.Entity<Package>();
         packages.HasKey(package => package.Id);
         packages.Property(package => package.Id).ValueGeneratedNever();
