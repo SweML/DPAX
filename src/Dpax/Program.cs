@@ -41,6 +41,6 @@ app.UseAuthorization();
 app.UseMiddleware<IdentificationMiddleware>();
 
 app.MapNuGetEndpoints();
-app.MapGroup("/identity").MapIdentityApi<Microsoft.AspNetCore.Identity.IdentityUser>();
+app.MapIdentityEndpoints();
 
 app.Run();
