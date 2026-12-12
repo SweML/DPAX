@@ -2,9 +2,9 @@ using Dpax.Configuration;
 using Dpax.Persistence;
 using Dpax.Services;
 using Dpax.Services.Package;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using Microsoft.AspNetCore.Identity;
 
 namespace Dpax.Extensions;
 
@@ -22,9 +22,7 @@ public static class ServiceCollectionExtensions
             }
         );
 
-        services
-            .AddIdentityApiEndpoints<IdentityUser>()
-            .AddEntityFrameworkStores<DpaxDbContext>();
+        services.AddIdentityApiEndpoints<IdentityUser>().AddEntityFrameworkStores<DpaxDbContext>();
         services.AddAuthorization();
 
         services
