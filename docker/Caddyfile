@@ -1,0 +1,21 @@
+{
+	admin off
+}
+
+{$DPAX_SITE_ADDRESS::8080} {
+	root * /srv/frontend
+
+	@backend path /api /api/* /v3 /v3/*
+	handle @backend {
+		reverse_proxy 127.0.0.1:8081
+	}
+
+	handle /assets/* {
+		file_server
+	}
+
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+}

@@ -13,7 +13,7 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      "/identity": "http://localhost:5195",
+      "/api": "http://localhost:5195",
     },
   },
 })
