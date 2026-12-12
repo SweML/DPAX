@@ -16,7 +16,7 @@ type IdentityProblem = {
 }
 
 async function postIdentity(path: string, body: Credentials | null) {
-  return fetch(`/identity/${path}`, {
+  return fetch(`/api/identity/${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body ?? {}),
@@ -37,7 +37,7 @@ async function identityError(response: Response, fallback: string) {
 export async function getCurrentUser(
   signal?: AbortSignal
 ): Promise<SessionUser | null> {
-  const response = await fetch("/identity/me", { signal })
+  const response = await fetch("/api/identity/me", { signal })
   if (response.status === 401) return null
   if (!response.ok) throw new Error("Could not check your session.")
   return response.json()
