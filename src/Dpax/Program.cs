@@ -35,9 +35,12 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.UseMiddleware<IdentificationMiddleware>();
 
 app.MapNuGetEndpoints();
+app.MapIdentityEndpoints();
 
 app.Run();

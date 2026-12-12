@@ -11,4 +11,9 @@ export default defineConfig({
       "@": resolve(import.meta.dirname, "./src"),
     },
   },
+  server: {
+    proxy: {
+      "/identity": "http://localhost:5195",
+    },
+  },
 })

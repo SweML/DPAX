@@ -2,6 +2,7 @@ using Dpax.Configuration;
 using Dpax.Persistence;
 using Dpax.Services;
 using Dpax.Services.Package;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -20,6 +21,9 @@ public static class ServiceCollectionExtensions
                 options.UseSqlite(connectionString);
             }
         );
+
+        services.AddIdentityApiEndpoints<IdentityUser>().AddEntityFrameworkStores<DpaxDbContext>();
+        services.AddAuthorization();
 
         services
             .AddOptions<PackageOptions>()
