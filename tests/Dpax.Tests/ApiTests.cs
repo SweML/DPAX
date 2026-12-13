@@ -37,15 +37,24 @@ public class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.NotEmpty(serviceIndex.Resources);
         Assert.Contains(serviceIndex.Resources, resource =>
             resource.Type == "RegistrationsBaseUrl/3.6.0"
-            && resource.Id.EndsWith("/v3/registration/", StringComparison.Ordinal)
+            && resource.Id.EndsWith(
+                "/v3/registration/",
+                StringComparison.Ordinal
+            )
         );
         Assert.Contains(serviceIndex.Resources, resource =>
             resource.Type == "PackageBaseAddress/3.0.0"
-            && resource.Id.EndsWith("/v3/flatcontainer/", StringComparison.Ordinal)
+            && resource.Id.EndsWith(
+                "/v3/flatcontainer/",
+                StringComparison.Ordinal
+            )
         );
         Assert.Contains(serviceIndex.Resources, resource =>
             resource.Type == "SearchQueryService"
-            && resource.Id.EndsWith("/v3/search", StringComparison.Ordinal)
+            && resource.Id.EndsWith(
+                "/v3/search",
+                StringComparison.Ordinal
+            )
         );
         Assert.All(
             new[]
@@ -58,12 +67,18 @@ public class ApiTests : IClassFixture<WebApplicationFactory<Program>>
             type =>
                 Assert.Contains(serviceIndex.Resources, resource =>
                     resource.Type == type
-                    && resource.Id.EndsWith("/v3/autocomplete", StringComparison.Ordinal)
+                    && resource.Id.EndsWith(
+                        "/v3/autocomplete",
+                        StringComparison.Ordinal
+                    )
                 )
         );
         Assert.Contains(serviceIndex.Resources, resource =>
             resource.Type == "PackagePublish/2.0.0"
-            && resource.Id.EndsWith("/v3/package", StringComparison.Ordinal)
+            && resource.Id.EndsWith(
+                "/v3/package",
+                StringComparison.Ordinal
+            )
         );
     }
 }

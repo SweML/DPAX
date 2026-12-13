@@ -5,7 +5,9 @@ using Microsoft.Extensions.Options;
 
 namespace Dpax.Services.Package;
 
-public sealed class PackageWriteAuthorizer(IOptions<PublishingOptions> options)
+public sealed class PackageWriteAuthorizer(
+    IOptions<PublishingOptions> options
+)
 {
     private readonly byte[]? _keyHash = HashKey(options.Value.ApiKey);
 
@@ -15,5 +17,7 @@ public sealed class PackageWriteAuthorizer(IOptions<PublishingOptions> options)
         && CryptographicOperations.FixedTimeEquals(_keyHash, candidate);
 
     private static byte[]? HashKey(string? key) =>
-        string.IsNullOrWhiteSpace(key) ? null : SHA256.HashData(Encoding.UTF8.GetBytes(key));
+        string.IsNullOrWhiteSpace(key)
+            ? null
+            : SHA256.HashData(Encoding.UTF8.GetBytes(key));
 }

@@ -7,13 +7,18 @@ using System.Security.Cryptography;
 using System.Text.Json;
 
 string root = Directory.GetCurrentDirectory();
-string serverDll = Path.Combine(root, "src/Dpax/bin/Release/net11.0/Dpax.dll");
+string serverDll = Path.Combine(
+    root,
+    "src/Dpax/bin/Release/net11.0/Dpax.dll"
+);
 if (!File.Exists(serverDll))
     throw new InvalidOperationException(
         "Run dotnet build src/Dpax -c Release from the repository root first."
     );
 
-string artifacts = Directory.CreateDirectory(Path.Combine(root, "artifacts/nuget-cli")).FullName;
+string artifacts = Directory
+    .CreateDirectory(Path.Combine(root, "artifacts/nuget-cli"))
+    .FullName;
 string workspace = Directory
     .CreateDirectory(Path.Combine(artifacts, $"run-{Guid.NewGuid():N}"))
     .FullName;
@@ -22,30 +27,56 @@ Console.WriteLine($"Run files: {workspace}");
 string config = Path.Combine(workspace, "NuGet.Config");
 string apiKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 foreach (string name in new[] { "simplelib.csproj", "Class1.cs" })
-    File.Copy(Path.Combine(root, "Resources/simplelib", name), Path.Combine(workspace, name));
+    File.Copy(
+        Path.Combine(root, "Resources/simplelib", name),
+        Path.Combine(workspace, name)
+    );
 
 File.WriteAllText(
     config,
     "<configuration><packageSources><clear /></packageSources></configuration>"
 );
-await RunDotnetAsync("restore", "simplelib.csproj", "--configfile", config);
-await RunDotnetAsync("pack", "simplelib.csproj", "-c", "Release", "--no-restore", "-o", workspace);
+await RunDotnetAsync(
+    "restore",
+    "simplelib.csproj",
+    "--configfile",
+    config
+);
+await RunDotnetAsync(
+    "pack",
+    "simplelib.csproj",
+    "-c",
+    "Release",
+    "--no-restore",
+    "-o",
+    workspace
+);
 
-var serverStart = DotnetStartInfo(Path.Combine(root, "src/Dpax"), serverDll);
+var serverStart = DotnetStartInfo(
+    Path.Combine(root, "src/Dpax"),
+    serverDll
+);
 serverStart.RedirectStandardOutput = true;
 serverStart.Environment["ASPNETCORE_URLS"] = "http://127.0.0.1:0";
 serverStart.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
 serverStart.Environment["DOTNET_ENVIRONMENT"] = "Production";
 serverStart.Environment["ConnectionStrings__Dpax"] =
     $"Data Source={Path.Combine(workspace, "feed.db")}";
-serverStart.Environment["Storage__RootPath"] = Path.Combine(workspace, "storage");
+serverStart.Environment["Storage__RootPath"] = Path.Combine(
+    workspace,
+    "storage"
+);
 serverStart.Environment["Publishing__ApiKey"] = apiKey;
-serverStart.Environment["Logging__LogLevel__Microsoft.Hosting.Lifetime"] = "Information";
+serverStart.Environment[
+    "Logging__LogLevel__Microsoft.Hosting.Lifetime"
+] = "Information";
 
 string logPath = Path.Combine(workspace, "server.log");
 using var log = new StreamWriter(logPath) { AutoFlush = true };
 using var server = new Process { StartInfo = serverStart };
-var address = new TaskCompletionSource<Uri>(TaskCreationOptions.RunContinuationsAsynchronously);
+var address = new TaskCompletionSource<Uri>(
+    TaskCreationOptions.RunContinuationsAsynchronously
+);
 server.OutputDataReceived += (_, output) =>
 {
     const string listening = "Now listening on: ";
@@ -56,7 +87,11 @@ server.OutputDataReceived += (_, output) =>
     int start = line.IndexOf(listening, StringComparison.Ordinal);
     if (
         start >= 0
-        && Uri.TryCreate(line[(start + listening.Length)..].Trim(), UriKind.Absolute, out var uri)
+        && Uri.TryCreate(
+            line[(start + listening.Length)..].Trim(),
+            UriKind.Absolute,
+            out var uri
+        )
     )
         address.TrySetResult(uri);
 };
@@ -67,10 +102,15 @@ try
     server.BeginOutputReadLine();
     Task stopped = server.WaitForExitAsync();
     if (
-        await Task.WhenAny(address.Task, stopped, Task.Delay(TimeSpan.FromSeconds(30)))
-        != address.Task
+        await Task.WhenAny(
+            address.Task,
+            stopped,
+            Task.Delay(TimeSpan.FromSeconds(30))
+        ) != address.Task
     )
-        throw new InvalidOperationException($"Dpax did not start. See {logPath}.");
+        throw new InvalidOperationException(
+            $"Dpax did not start. See {logPath}."
+        );
 
     await VerifyFeedAsync(await address.Task);
 }
@@ -112,11 +152,35 @@ async Task VerifyFeedAsync(Uri address)
         </PropertyGroup>
         """
     );
-    await RunDotnetAsync("package", "add", "Dpax.SimpleLib", "--project", dependent);
-    await RunDotnetAsync("pack", dependent, "-c", "Release", "--no-restore", "-o", workspace);
-    await RunDotnetAsync("nuget", "push", "Dpax.Dependent.1.0.0.nupkg", "--source", "Dpax");
+    await RunDotnetAsync(
+        "package",
+        "add",
+        "Dpax.SimpleLib",
+        "--project",
+        dependent
+    );
+    await RunDotnetAsync(
+        "pack",
+        dependent,
+        "-c",
+        "Release",
+        "--no-restore",
+        "-o",
+        workspace
+    );
+    await RunDotnetAsync(
+        "nuget",
+        "push",
+        "Dpax.Dependent.1.0.0.nupkg",
+        "--source",
+        "Dpax"
+    );
 
-    using var http = new HttpClient { BaseAddress = address, Timeout = TimeSpan.FromSeconds(10) };
+    using var http = new HttpClient
+    {
+        BaseAddress = address,
+        Timeout = TimeSpan.FromSeconds(10),
+    };
     await ExpectSearchHitsAsync(http, 1, "after publishing");
     await RunDotnetAsync(
         "nuget",
@@ -140,7 +204,10 @@ async Task VerifyFeedAsync(Uri address)
         </ItemGroup>
         """
     );
-    string restoreCache = Path.Combine(workspace, "transitive-packages");
+    string restoreCache = Path.Combine(
+        workspace,
+        "transitive-packages"
+    );
     await RunDotnetAsync(
         "restore",
         consumer,
@@ -151,20 +218,30 @@ async Task VerifyFeedAsync(Uri address)
         "--no-http-cache",
         "-p:NuGetAudit=false"
     );
-    byte[] original = File.ReadAllBytes(Path.Combine(workspace, archive));
+    byte[] original = File.ReadAllBytes(
+        Path.Combine(workspace, archive)
+    );
     byte[] restored = File.ReadAllBytes(
-        Path.Combine(restoreCache, "dpax.simplelib/1.0.0/dpax.simplelib.1.0.0.nupkg")
+        Path.Combine(
+            restoreCache,
+            "dpax.simplelib/1.0.0/dpax.simplelib.1.0.0.nupkg"
+        )
     );
     if (!original.AsSpan().SequenceEqual(restored))
         throw new InvalidOperationException(
             "The restored package differs from the original archive."
         );
 
-    using var relist = new HttpRequestMessage(HttpMethod.Post, "/v3/package/dpax.simplelib/1.0.0");
+    using var relist = new HttpRequestMessage(
+        HttpMethod.Post,
+        "/v3/package/dpax.simplelib/1.0.0"
+    );
     relist.Headers.Add("X-NuGet-ApiKey", apiKey);
     using var response = await http.SendAsync(relist);
     if (response.StatusCode != HttpStatusCode.OK)
-        throw new InvalidOperationException($"Relist returned HTTP {(int)response.StatusCode}.");
+        throw new InvalidOperationException(
+            $"Relist returned HTTP {(int)response.StatusCode}."
+        );
 
     await ExpectSearchHitsAsync(http, 1, "after relisting");
 }
@@ -172,10 +249,15 @@ async Task VerifyFeedAsync(Uri address)
 string WriteProject(string name, string body)
 {
     string path = Path.Combine(
-        Directory.CreateDirectory(Path.Combine(workspace, name)).FullName,
+        Directory
+            .CreateDirectory(Path.Combine(workspace, name))
+            .FullName,
         name + ".csproj"
     );
-    File.WriteAllText(path, $"<Project Sdk=\"Microsoft.NET.Sdk\">\n{body}\n</Project>");
+    File.WriteAllText(
+        path,
+        $"<Project Sdk=\"Microsoft.NET.Sdk\">\n{body}\n</Project>"
+    );
     return path;
 }
 
@@ -183,8 +265,14 @@ async Task RunDotnetAsync(params string[] arguments)
 {
     Console.WriteLine($"> dotnet {string.Join(' ', arguments)}");
     var start = DotnetStartInfo(workspace, arguments);
-    start.Environment["NUGET_HTTP_CACHE_PATH"] = Path.Combine(workspace, "http-cache");
-    start.Environment["NUGET_PACKAGES"] = Path.Combine(workspace, "packages");
+    start.Environment["NUGET_HTTP_CACHE_PATH"] = Path.Combine(
+        workspace,
+        "http-cache"
+    );
+    start.Environment["NUGET_PACKAGES"] = Path.Combine(
+        workspace,
+        "packages"
+    );
     start.Environment.Remove("NuGetPackageSourceCredentials_Dpax");
     start.Environment.Remove("NUGET_API_KEY");
     if (arguments is ["nuget", "push", ..])
@@ -195,7 +283,9 @@ async Task RunDotnetAsync(params string[] arguments)
         start.ArgumentList.Add(apiKey);
     }
     using var process = Process.Start(start)!;
-    using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+    using var timeout = new CancellationTokenSource(
+        TimeSpan.FromMinutes(2)
+    );
     try
     {
         await process.WaitForExitAsync(timeout.Token);
@@ -204,14 +294,20 @@ async Task RunDotnetAsync(params string[] arguments)
                 $"dotnet {arguments[0]} exited with code {process.ExitCode}."
             );
     }
-    catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+    catch (OperationCanceledException)
+        when (timeout.IsCancellationRequested)
     {
         StopProcess(process);
-        throw new TimeoutException($"dotnet {arguments[0]} did not finish in two minutes.");
+        throw new TimeoutException(
+            $"dotnet {arguments[0]} did not finish in two minutes."
+        );
     }
 }
 
-static ProcessStartInfo DotnetStartInfo(string directory, params string[] arguments)
+static ProcessStartInfo DotnetStartInfo(
+    string directory,
+    params string[] arguments
+)
 {
     var start = new ProcessStartInfo("dotnet")
     {
@@ -234,9 +330,15 @@ static void StopProcess(Process process)
     process.WaitForExit();
 }
 
-static async Task ExpectSearchHitsAsync(HttpClient http, int expected, string stage)
+static async Task ExpectSearchHitsAsync(
+    HttpClient http,
+    int expected,
+    string stage
+)
 {
-    using var result = JsonDocument.Parse(await http.GetStringAsync("/v3/search?q=dpax.simplelib"));
+    using var result = JsonDocument.Parse(
+        await http.GetStringAsync("/v3/search?q=dpax.simplelib")
+    );
     int actual = result.RootElement.GetProperty("totalHits").GetInt32();
     if (actual != expected)
         throw new InvalidOperationException(

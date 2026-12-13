@@ -1,11 +1,16 @@
 namespace Dpax.Services;
 
-public class FileSystemStorageService(ILogger<FileSystemStorageService> logger, string rootPath)
-    : IStorageService
+public class FileSystemStorageService(
+    ILogger<FileSystemStorageService> logger,
+    string rootPath
+) : IStorageService
 {
     private readonly string _rootPath = Path.GetFullPath(rootPath);
 
-    public Task DeleteObjectAsync(string objectPath, CancellationToken cancellationToken = default)
+    public Task DeleteObjectAsync(
+        string objectPath,
+        CancellationToken cancellationToken = default
+    )
     {
         string path = ResolvePath(objectPath);
         cancellationToken.ThrowIfCancellationRequested();
@@ -38,7 +43,9 @@ public class FileSystemStorageService(ILogger<FileSystemStorageService> logger, 
                     Mode = FileMode.Open,
                     Access = FileAccess.Read,
                     Share = FileShare.Read,
-                    Options = FileOptions.Asynchronous | FileOptions.SequentialScan,
+                    Options =
+                        FileOptions.Asynchronous
+                        | FileOptions.SequentialScan,
                 }
             );
             return Task.FromResult<Stream?>(stream);
@@ -100,7 +107,10 @@ public class FileSystemStorageService(ILogger<FileSystemStorageService> logger, 
         ArgumentNullException.ThrowIfNull(stream);
         if (!stream.CanRead)
         {
-            throw new ArgumentException("The source stream must be readable.", nameof(stream));
+            throw new ArgumentException(
+                "The source stream must be readable.",
+                nameof(stream)
+            );
         }
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -111,7 +121,10 @@ public class FileSystemStorageService(ILogger<FileSystemStorageService> logger, 
 
         string directory = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(directory);
-        string temporaryPath = Path.Combine(directory, $".dpax-{Guid.NewGuid():N}.tmp");
+        string temporaryPath = Path.Combine(
+            directory,
+            $".dpax-{Guid.NewGuid():N}.tmp"
+        );
         bool temporaryFileCreated = false;
         try
         {
@@ -123,7 +136,9 @@ public class FileSystemStorageService(ILogger<FileSystemStorageService> logger, 
                         Mode = FileMode.CreateNew,
                         Access = FileAccess.Write,
                         Share = FileShare.None,
-                        Options = FileOptions.Asynchronous | FileOptions.SequentialScan,
+                        Options =
+                            FileOptions.Asynchronous
+                            | FileOptions.SequentialScan,
                     }
                 )
             )
@@ -152,7 +167,11 @@ public class FileSystemStorageService(ILogger<FileSystemStorageService> logger, 
                 {
                     File.Delete(temporaryPath);
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                catch (Exception ex)
+                    when (ex
+                            is IOException
+                                or UnauthorizedAccessException
+                    )
                 {
                     logger.LogWarning(
                         ex,
@@ -170,7 +189,10 @@ public class FileSystemStorageService(ILogger<FileSystemStorageService> logger, 
 
         if (Path.IsPathRooted(filePath))
         {
-            throw new ArgumentException("Object path must be relative.", nameof(filePath));
+            throw new ArgumentException(
+                "Object path must be relative.",
+                nameof(filePath)
+            );
         }
 
         string fullPath = Path.GetFullPath(filePath, _rootPath);
@@ -180,7 +202,10 @@ public class FileSystemStorageService(ILogger<FileSystemStorageService> logger, 
         if (
             relativePath == "."
             || relativePath == ".."
-            || relativePath.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+            || relativePath.StartsWith(
+                $"..{Path.DirectorySeparatorChar}",
+                StringComparison.Ordinal
+            )
             || Path.IsPathRooted(relativePath)
         )
         {

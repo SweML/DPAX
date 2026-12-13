@@ -2,19 +2,25 @@ using Dpax.Services.Package;
 
 namespace Dpax.Endpoints;
 
-internal sealed class PackageWriteAuthorizationFilter(PackageWriteAuthorizer authorizer)
-    : IEndpointFilter
+internal sealed class PackageWriteAuthorizationFilter(
+    PackageWriteAuthorizer authorizer
+) : IEndpointFilter
 {
     public ValueTask<object?> InvokeAsync(
         EndpointFilterInvocationContext context,
         EndpointFilterDelegate next
     )
     {
-        var keys = context.HttpContext.Request.Headers["X-NuGet-ApiKey"];
+        var keys = context.HttpContext.Request.Headers[
+            "X-NuGet-ApiKey"
+        ];
         if (keys.Count == 1 && authorizer.IsAllowed(keys[0]))
             return next(context);
 
-        context.HttpContext.Response.Headers.WWWAuthenticate = "NuGetApiKey";
-        return ValueTask.FromResult<object?>(TypedResults.Unauthorized());
+        context.HttpContext.Response.Headers.WWWAuthenticate =
+            "NuGetApiKey";
+        return ValueTask.FromResult<object?>(
+            TypedResults.Unauthorized()
+        );
     }
 }

@@ -30,13 +30,19 @@ public class PackageService(
                 && version.NormalizedVersion == identity.Version
             )
             .ExecuteUpdateAsync(
-                setters => setters.SetProperty(version => version.IsListed, listed),
+                setters =>
+                    setters.SetProperty(
+                        version => version.IsListed,
+                        listed
+                    ),
                 ct
             );
         return affected != 0;
     }
 
-    public async Task<Result<PackageIdentity, PublishError>> UploadPackageAsync(
+    public async Task<
+        Result<PackageIdentity, PublishError>
+    > UploadPackageAsync(
         Stream packageStream,
         CancellationToken cancellationToken = default
     )
@@ -57,7 +63,9 @@ public class PackageService(
         }
         catch (ReadLimitExceededException)
         {
-            return new Failure<PublishError>(new PackageTooLarge(options.Value.MaxPackageBytes));
+            return new Failure<PublishError>(
+                new PackageTooLarge(options.Value.MaxPackageBytes)
+            );
         }
 
         try
@@ -73,21 +81,28 @@ public class PackageService(
             )
             {
                 if (storedPackage is null)
-                    throw new FileNotFoundException("Temporary upload was not found.");
+                    throw new FileNotFoundException(
+                        "Temporary upload was not found."
+                    );
 
                 packageSizeBytes = storedPackage.Length;
-                result = PackageReader.ReadMetadata(storedPackage, options.Value.MaxManifestBytes);
+                result = PackageReader.ReadMetadata(
+                    storedPackage,
+                    options.Value.MaxManifestBytes
+                );
             }
 
             return result switch
             {
-                Success<PackageMetadata> success => await PublishStoredPackageAsync(
-                    temporaryObjectPath,
-                    success.Value,
-                    packageSizeBytes,
-                    cancellationToken
-                ),
-                Failure<InvalidPackage> failure => new Failure<PublishError>(failure.Error),
+                Success<PackageMetadata> success =>
+                    await PublishStoredPackageAsync(
+                        temporaryObjectPath,
+                        success.Value,
+                        packageSizeBytes,
+                        cancellationToken
+                    ),
+                Failure<InvalidPackage> failure =>
+                    new Failure<PublishError>(failure.Error),
             };
         }
         finally
@@ -96,7 +111,9 @@ public class PackageService(
         }
     }
 
-    private async Task<Result<PackageIdentity, PublishError>> PublishStoredPackageAsync(
+    private async Task<
+        Result<PackageIdentity, PublishError>
+    > PublishStoredPackageAsync(
         string temporaryObjectPath,
         PackageMetadata metadata,
         long packageSizeBytes,
@@ -108,9 +125,10 @@ public class PackageService(
 
         // SQLite's write transaction serializes publishers, including creation of the package ID.
         // Start after receiving/validating the upload so a slow request does not hold a database lock.
-        await using var transaction = await database.Database.BeginTransactionAsync(
-            cancellationToken
-        );
+        await using var transaction =
+            await database.Database.BeginTransactionAsync(
+                cancellationToken
+            );
         var package = await database.Packages.SingleOrDefaultAsync(
             package => package.NormalizedId == normalizedId,
             cancellationToken
@@ -142,7 +160,9 @@ public class PackageService(
                 Package = package,
                 Version = metadata.Version,
                 NormalizedVersion = identity.Version,
-                IsPrerelease = NuGetVersion.Parse(identity.Version).IsPrerelease,
+                IsPrerelease = NuGetVersion
+                    .Parse(identity.Version)
+                    .IsPrerelease,
                 Authors = metadata.Authors,
                 Description = metadata.Description,
                 Title = metadata.Title,
@@ -186,11 +206,19 @@ public class PackageService(
     {
         try
         {
-            await storageService.DeleteObjectAsync(objectPath, CancellationToken.None);
+            await storageService.DeleteObjectAsync(
+                objectPath,
+                CancellationToken.None
+            );
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex)
+            when (ex is IOException or UnauthorizedAccessException)
         {
-            logger.LogWarning(ex, "Failed to remove upload {ObjectPath}", objectPath);
+            logger.LogWarning(
+                ex,
+                "Failed to remove upload {ObjectPath}",
+                objectPath
+            );
         }
     }
 }

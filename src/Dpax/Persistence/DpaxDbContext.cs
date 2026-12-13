@@ -5,11 +5,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Dpax.Persistence;
 
-public sealed class DpaxDbContext(DbContextOptions<DpaxDbContext> options)
-    : IdentityDbContext<IdentityUser>(options)
+public sealed class DpaxDbContext(
+    DbContextOptions<DpaxDbContext> options
+) : IdentityDbContext<IdentityUser>(options)
 {
     public DbSet<Package> Packages => Set<Package>();
-    public DbSet<PackageVersion> PackageVersions => Set<PackageVersion>();
+    public DbSet<PackageVersion> PackageVersions =>
+        Set<PackageVersion>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -17,20 +19,31 @@ public sealed class DpaxDbContext(DbContextOptions<DpaxDbContext> options)
         var packages = modelBuilder.Entity<Package>();
         packages.HasKey(package => package.Id);
         packages.Property(package => package.Id).ValueGeneratedNever();
-        packages.Property(package => package.NormalizedId).HasMaxLength(100).UseCollation("NOCASE");
-        packages.Property(package => package.DisplayId).HasMaxLength(100);
+        packages
+            .Property(package => package.NormalizedId)
+            .HasMaxLength(100)
+            .UseCollation("NOCASE");
+        packages
+            .Property(package => package.DisplayId)
+            .HasMaxLength(100);
         packages.HasIndex(package => package.NormalizedId).IsUnique();
 
         var versions = modelBuilder.Entity<PackageVersion>();
         versions.HasKey(version => version.Id);
         versions.Property(version => version.Id).ValueGeneratedNever();
-        versions.Property(version => version.DownloadCount).HasDefaultValue(0L);
+        versions
+            .Property(version => version.DownloadCount)
+            .HasDefaultValue(0L);
         versions
             .Property(version => version.NormalizedVersion)
             .HasMaxLength(255)
             .UseCollation("NOCASE");
         versions
-            .HasIndex(version => new { version.PackageId, version.NormalizedVersion })
+            .HasIndex(version => new
+            {
+                version.PackageId,
+                version.NormalizedVersion,
+            })
             .IsUnique();
         // Search can check version eligibility using only this index.
         versions.HasIndex(version => new

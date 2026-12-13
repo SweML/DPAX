@@ -26,11 +26,17 @@ public interface IStorageService
     /// <summary>
     /// Deletes an object if it exists. Missing objects are ignored.
     /// </summary>
-    Task DeleteObjectAsync(string objectPath, CancellationToken cancellationToken = default);
+    Task DeleteObjectAsync(
+        string objectPath,
+        CancellationToken cancellationToken = default
+    );
 
     /// <summary>
     /// Opens an object for reading, or returns null if it does not exist.
     /// The caller owns and must dispose the returned stream.
     /// </summary>
-    Task<Stream?> GetObjectAsync(string objectPath, CancellationToken cancellationToken = default);
+    Task<Stream?> GetObjectAsync(
+        string objectPath,
+        CancellationToken cancellationToken = default
+    );
 }

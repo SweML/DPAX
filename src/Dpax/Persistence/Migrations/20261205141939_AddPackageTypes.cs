@@ -21,6 +21,9 @@ public partial class _20261205141939_AddPackageTypes : Migration
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.DropColumn(name: "PackageTypes", table: "PackageVersions");
+        migrationBuilder.DropColumn(
+            name: "PackageTypes",
+            table: "PackageVersions"
+        );
     }
 }

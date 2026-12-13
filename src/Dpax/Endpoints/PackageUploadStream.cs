@@ -27,7 +27,10 @@ internal sealed class PackageUploadStream(Stream body) : Stream
         }
         catch (IOException ex)
         {
-            throw new InvalidDataException("Unable to read multipart package content.", ex);
+            throw new InvalidDataException(
+                "Unable to read multipart package content.",
+                ex
+            );
         }
     }
 
@@ -47,7 +50,10 @@ internal sealed class PackageUploadStream(Stream body) : Stream
         }
         catch (IOException ex)
         {
-            throw new InvalidDataException("Unable to read multipart package content.", ex);
+            throw new InvalidDataException(
+                "Unable to read multipart package content.",
+                ex
+            );
         }
     }
 
@@ -56,13 +62,17 @@ internal sealed class PackageUploadStream(Stream body) : Stream
         int offset,
         int count,
         CancellationToken cancellationToken
-    ) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+    ) =>
+        ReadAsync(buffer.AsMemory(offset, count), cancellationToken)
+            .AsTask();
 
     public override void Flush() => throw new NotSupportedException();
 
-    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override long Seek(long offset, SeekOrigin origin) =>
+        throw new NotSupportedException();
 
-    public override void SetLength(long value) => throw new NotSupportedException();
+    public override void SetLength(long value) =>
+        throw new NotSupportedException();
 
     public override void Write(byte[] buffer, int offset, int count) =>
         throw new NotSupportedException();

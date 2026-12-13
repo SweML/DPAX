@@ -24,7 +24,11 @@ public static class NuGetHandlers
 
         var resources = serviceIndexService.IndexResources(hostUrl);
 
-        var serviceIndex = new ServiceIndexDto() { Version = "3.0.0", Resources = resources };
+        var serviceIndex = new ServiceIndexDto()
+        {
+            Version = "3.0.0",
+            Resources = resources,
+        };
         return TypedResults.Ok(serviceIndex);
     }
 
@@ -37,12 +41,15 @@ public static class NuGetHandlers
     {
         if (searchRequestDto.Skip < 0 || searchRequestDto.Take <= 0)
         {
-            return TypedResults.BadRequest("Skip must be non-negative and take must be positive.");
+            return TypedResults.BadRequest(
+                "Skip must be non-negative and take must be positive."
+            );
         }
 
         if (HttpMethods.IsHead(http.Request.Method))
         {
-            http.Response.ContentType = "application/json; charset=utf-8";
+            http.Response.ContentType =
+                "application/json; charset=utf-8";
             return TypedResults.Ok();
         }
 
@@ -61,12 +68,19 @@ public static class NuGetHandlers
         CancellationToken ct
     )
     {
-        if (string.IsNullOrWhiteSpace(request.Id) && (request.Skip < 0 || request.Take <= 0))
+        if (
+            string.IsNullOrWhiteSpace(request.Id)
+            && (request.Skip < 0 || request.Take <= 0)
+        )
         {
-            return TypedResults.BadRequest("Skip must be non-negative and take must be positive.");
+            return TypedResults.BadRequest(
+                "Skip must be non-negative and take must be positive."
+            );
         }
 
-        return TypedResults.Ok(await searchService.AutocompleteAsync(request, ct));
+        return TypedResults.Ok(
+            await searchService.AutocompleteAsync(request, ct)
+        );
     }
 
     internal static async Task<IResult> PublishPackage(
@@ -78,14 +92,20 @@ public static class NuGetHandlers
     {
         if (!RequestHasMultiPartFormData(request, out var contentType))
         {
-            return TypedResults.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+            return TypedResults.StatusCode(
+                StatusCodes.Status415UnsupportedMediaType
+            );
         }
 
-        var boundary = HeaderUtilities.RemoveQuotes(contentType.Boundary).Value;
+        var boundary = HeaderUtilities
+            .RemoveQuotes(contentType.Boundary)
+            .Value;
 
         if (string.IsNullOrWhiteSpace(boundary))
         {
-            return TypedResults.BadRequest("Missing multipart boundary.");
+            return TypedResults.BadRequest(
+                "Missing multipart boundary."
+            );
         }
 
         var limits = options.Value;
@@ -95,31 +115,50 @@ public static class NuGetHandlers
             );
 
         if (request.ContentLength > limits.MaxRequestBytes)
-            return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            return TypedResults.StatusCode(
+                StatusCodes.Status413PayloadTooLarge
+            );
 
-        var requestSizeFeature = request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
+        var requestSizeFeature =
+            request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
         if (requestSizeFeature is { IsReadOnly: false })
-            requestSizeFeature.MaxRequestBodySize = limits.MaxRequestBytes;
+            requestSizeFeature.MaxRequestBodySize =
+                limits.MaxRequestBytes;
 
-        using var requestBody = new LimitedReadStream(request.Body, limits.MaxRequestBytes);
-        var multipartReader = new MultipartReader(boundary, requestBody);
+        using var requestBody = new LimitedReadStream(
+            request.Body,
+            limits.MaxRequestBytes
+        );
+        var multipartReader = new MultipartReader(
+            boundary,
+            requestBody
+        );
         MultipartSection? packageSection;
         try
         {
-            packageSection = await multipartReader.ReadNextSectionAsync(ct);
+            packageSection = await multipartReader.ReadNextSectionAsync(
+                ct
+            );
         }
         catch (ReadLimitExceededException)
         {
-            return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            return TypedResults.StatusCode(
+                StatusCodes.Status413PayloadTooLarge
+            );
         }
         catch (BadHttpRequestException ex)
             when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
         {
-            return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            return TypedResults.StatusCode(
+                StatusCodes.Status413PayloadTooLarge
+            );
         }
-        catch (Exception ex) when (ex is InvalidDataException or IOException)
+        catch (Exception ex)
+            when (ex is InvalidDataException or IOException)
         {
-            return TypedResults.BadRequest("Invalid multipart request.");
+            return TypedResults.BadRequest(
+                "Invalid multipart request."
+            );
         }
 
         if (packageSection is null)
@@ -128,20 +167,29 @@ public static class NuGetHandlers
         }
 
         // Classify errors from reading the HTTP body separately from storage I/O errors.
-        using var packageStream = new PackageUploadStream(packageSection.Body);
+        using var packageStream = new PackageUploadStream(
+            packageSection.Body
+        );
         Result<PackageIdentity, PublishError> result;
         try
         {
-            result = await packageService.UploadPackageAsync(packageStream, ct);
+            result = await packageService.UploadPackageAsync(
+                packageStream,
+                ct
+            );
         }
         catch (BadHttpRequestException ex)
             when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
         {
-            return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            return TypedResults.StatusCode(
+                StatusCodes.Status413PayloadTooLarge
+            );
         }
         catch (InvalidDataException)
         {
-            return TypedResults.BadRequest("Invalid multipart package content.");
+            return TypedResults.BadRequest(
+                "Invalid multipart package content."
+            );
         }
 
         return result switch
@@ -149,11 +197,15 @@ public static class NuGetHandlers
             Success<PackageIdentity> => TypedResults.Created(),
             Failure<PublishError> failure => failure.Error switch
             {
-                InvalidPackage invalid => TypedResults.BadRequest(invalid.Message),
+                InvalidPackage invalid => TypedResults.BadRequest(
+                    invalid.Message
+                ),
                 PackageAlreadyExists duplicate => TypedResults.Conflict(
                     $"Package '{duplicate.Id}' version '{duplicate.Version}' already exists."
                 ),
-                PackageTooLarge => TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge),
+                PackageTooLarge => TypedResults.StatusCode(
+                    StatusCodes.Status413PayloadTooLarge
+                ),
             },
         };
     }
@@ -163,14 +215,28 @@ public static class NuGetHandlers
         string version,
         PackageService packageService,
         CancellationToken ct
-    ) => SetPackageListingAsync(id, version, listed: false, packageService, ct);
+    ) =>
+        SetPackageListingAsync(
+            id,
+            version,
+            listed: false,
+            packageService,
+            ct
+        );
 
     internal static Task<IResult> RelistPackage(
         string id,
         string version,
         PackageService packageService,
         CancellationToken ct
-    ) => SetPackageListingAsync(id, version, listed: true, packageService, ct);
+    ) =>
+        SetPackageListingAsync(
+            id,
+            version,
+            listed: true,
+            packageService,
+            ct
+        );
 
     private static async Task<IResult> SetPackageListingAsync(
         string id,
@@ -181,8 +247,13 @@ public static class NuGetHandlers
     )
     {
         if (
-            PackageIdentityValidator.Validate(id, version) is not Success<PackageIdentity> valid
-            || !await packageService.SetListingAsync(valid.Value, listed, ct)
+            PackageIdentityValidator.Validate(id, version)
+                is not Success<PackageIdentity> valid
+            || !await packageService.SetListingAsync(
+                valid.Value,
+                listed,
+                ct
+            )
         )
         {
             return TypedResults.NotFound();
@@ -196,7 +267,10 @@ public static class NuGetHandlers
         [NotNullWhen(true)] out MediaTypeHeaderValue? contentType
     )
     {
-        return MediaTypeHeaderValue.TryParse(request.ContentType, out contentType)
+        return MediaTypeHeaderValue.TryParse(
+                request.ContentType,
+                out contentType
+            )
             && string.Equals(
                 contentType.MediaType.Value,
                 "multipart/form-data",

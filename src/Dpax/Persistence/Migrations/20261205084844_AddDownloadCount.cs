@@ -22,6 +22,9 @@ public partial class _20261205084844_AddDownloadCount : Migration
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.DropColumn(name: "DownloadCount", table: "PackageVersions");
+        migrationBuilder.DropColumn(
+            name: "DownloadCount",
+            table: "PackageVersions"
+        );
     }
 }

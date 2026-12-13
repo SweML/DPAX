@@ -5,13 +5,14 @@ namespace Dpax.Services;
 
 public class ServiceIndexService(EndpointDataSource endpointDataSource)
 {
-    private readonly Lazy<NuGetResourceMetadata[]> _resources = new(() =>
-        endpointDataSource
-            .Endpoints.SelectMany(endpoint =>
-                endpoint.Metadata.GetOrderedMetadata<NuGetResourceMetadata>()
-            )
-            .Distinct()
-            .ToArray()
+    private readonly Lazy<NuGetResourceMetadata[]> _resources = new(
+        () =>
+            endpointDataSource
+                .Endpoints.SelectMany(endpoint =>
+                    endpoint.Metadata.GetOrderedMetadata<NuGetResourceMetadata>()
+                )
+                .Distinct()
+                .ToArray()
     );
 
     public List<IndexResourceDto> IndexResources(string hostUrl)

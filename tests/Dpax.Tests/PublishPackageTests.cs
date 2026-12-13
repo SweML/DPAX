@@ -25,19 +25,21 @@ public sealed class PublishPackageTests : IDisposable
 {
     private const string ApiKey = "test-publishing-key";
     private const string ApiKeyHeader = "X-NuGet-ApiKey";
-    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory(
-        "Dpax.Publish.Tests."
-    );
-    private readonly DirectoryInfo _databaseDirectory = Directory.CreateTempSubdirectory(
-        "Dpax.Publish.Database.Tests."
-    );
+    private readonly DirectoryInfo _directory =
+        Directory.CreateTempSubdirectory("Dpax.Publish.Tests.");
+    private readonly DirectoryInfo _databaseDirectory =
+        Directory.CreateTempSubdirectory(
+            "Dpax.Publish.Database.Tests."
+        );
     private readonly string _connectionString;
     private readonly DpaxDbContext _database;
     private readonly FileSystemStorageService _storage;
     private readonly WebApplicationFactory<Program> _factory;
     private readonly HttpClient _client;
-    private CancellationToken Ct => TestContext.Current.CancellationToken;
-    private FileInfo[] StoredFiles => _directory.GetFiles("*", SearchOption.AllDirectories);
+    private CancellationToken Ct =>
+        TestContext.Current.CancellationToken;
+    private FileInfo[] StoredFiles =>
+        _directory.GetFiles("*", SearchOption.AllDirectories);
 
     public PublishPackageTests()
     {
@@ -48,16 +50,24 @@ public sealed class PublishPackageTests : IDisposable
             NullLogger<FileSystemStorageService>.Instance,
             _directory.FullName
         );
-        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
-        {
-            builder.UseSetting("ConnectionStrings:Dpax", _connectionString);
-            builder.UseSetting("Publishing:ApiKey", ApiKey);
-            builder.ConfigureServices(services =>
-            {
-                services.RemoveAll<IStorageService>();
-                services.AddSingleton<IStorageService>(_storage);
-            });
-        });
+        _factory =
+            new WebApplicationFactory<Program>().WithWebHostBuilder(
+                builder =>
+                {
+                    builder.UseSetting(
+                        "ConnectionStrings:Dpax",
+                        _connectionString
+                    );
+                    builder.UseSetting("Publishing:ApiKey", ApiKey);
+                    builder.ConfigureServices(services =>
+                    {
+                        services.RemoveAll<IStorageService>();
+                        services.AddSingleton<IStorageService>(
+                            _storage
+                        );
+                    });
+                }
+            );
         _client = CreateHttpsClient(_factory);
     }
 
@@ -68,10 +78,17 @@ public sealed class PublishPackageTests : IDisposable
     [InlineData("DELETE", "/v3/package/example/1.0.0", "invalid")]
     [InlineData("POST", "/v3/package/example/1.0.0", null)]
     [InlineData("POST", "/v3/package/example/1.0.0", "invalid")]
-    public async Task PackageWrite_RequiresValidKey(string method, string path, string? key)
+    public async Task PackageWrite_RequiresValidKey(
+        string method,
+        string path,
+        string? key
+    )
     {
         _client.DefaultRequestHeaders.Remove(ApiKeyHeader);
-        using var request = new HttpRequestMessage(new HttpMethod(method), path);
+        using var request = new HttpRequestMessage(
+            new HttpMethod(method),
+            path
+        );
         if (key is not null)
             request.Headers.Add(ApiKeyHeader, key);
 
@@ -90,7 +107,11 @@ public sealed class PublishPackageTests : IDisposable
         using var client = CreateHttpsClient(factory);
         using var body = CreateUpload(CreatePackage());
 
-        using var response = await client.PutAsync("/v3/package", body, Ct);
+        using var response = await client.PutAsync(
+            "/v3/package",
+            body,
+            Ct
+        );
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Empty(StoredFiles);
@@ -110,7 +131,11 @@ public sealed class PublishPackageTests : IDisposable
     public async Task PackageRead_CompressesOnlyRegistrationResponsesWhenRequested()
     {
         using var body = CreateUpload(CreatePackage());
-        using var published = await _client.PutAsync("/v3/package", body, Ct);
+        using var published = await _client.PutAsync(
+            "/v3/package",
+            body,
+            Ct
+        );
         Assert.Equal(HttpStatusCode.Created, published.StatusCode);
 
         using var registrationRequest = new HttpRequestMessage(
@@ -118,22 +143,37 @@ public sealed class PublishPackageTests : IDisposable
             "/v3/registration/example/index.json"
         );
         registrationRequest.Headers.AcceptEncoding.ParseAdd("gzip");
-        using var registration = await _client.SendAsync(registrationRequest, Ct);
+        using var registration = await _client.SendAsync(
+            registrationRequest,
+            Ct
+        );
         Assert.Equal(HttpStatusCode.OK, registration.StatusCode);
-        Assert.Equal("gzip", Assert.Single(registration.Content.Headers.ContentEncoding));
+        Assert.Equal(
+            "gzip",
+            Assert.Single(registration.Content.Headers.ContentEncoding)
+        );
         using var gzip = new GZipStream(
             await registration.Content.ReadAsStreamAsync(Ct),
             CompressionMode.Decompress
         );
-        using var index = await JsonDocument.ParseAsync(gzip, cancellationToken: Ct);
-        Assert.Equal(1, index.RootElement.GetProperty("count").GetInt32());
+        using var index = await JsonDocument.ParseAsync(
+            gzip,
+            cancellationToken: Ct
+        );
+        Assert.Equal(
+            1,
+            index.RootElement.GetProperty("count").GetInt32()
+        );
 
         using var versionsRequest = new HttpRequestMessage(
             HttpMethod.Get,
             "/v3/flatcontainer/example/index.json"
         );
         versionsRequest.Headers.AcceptEncoding.ParseAdd("gzip");
-        using var versions = await _client.SendAsync(versionsRequest, Ct);
+        using var versions = await _client.SendAsync(
+            versionsRequest,
+            Ct
+        );
         Assert.Equal(HttpStatusCode.OK, versions.StatusCode);
         Assert.Empty(versions.Content.Headers.ContentEncoding);
     }
@@ -141,70 +181,123 @@ public sealed class PublishPackageTests : IDisposable
     [Fact]
     public async Task PublishedPackage_CanBeDiscoveredAndDownloadedAfterUnlisting()
     {
-        byte[] package = CreatePackage(Manifest("Example", "1.0.0-beta.1+build"));
+        byte[] package = CreatePackage(
+            Manifest("Example", "1.0.0-beta.1+build")
+        );
         using var body = CreateUpload(package);
-        using var published = await _client.PutAsync("/v3/package", body, Ct);
+        using var published = await _client.PutAsync(
+            "/v3/package",
+            body,
+            Ct
+        );
         Assert.Equal(HttpStatusCode.Created, published.StatusCode);
         const string listingPath = "/v3/package/EXAMPLE/1.0.0-beta.1";
-        const string searchPath = "/v3/search?q=example&prerelease=true&semVerLevel=2.0.0";
-        const string autocompleteOptions = "&prerelease=true&semVerLevel=2.0.0";
-        const string autocompleteIds = "/v3/autocomplete?q=example" + autocompleteOptions;
-        const string autocompleteVersions = "/v3/autocomplete?id=example" + autocompleteOptions;
+        const string searchPath =
+            "/v3/search?q=example&prerelease=true&semVerLevel=2.0.0";
+        const string autocompleteOptions =
+            "&prerelease=true&semVerLevel=2.0.0";
+        const string autocompleteIds =
+            "/v3/autocomplete?q=example" + autocompleteOptions;
+        const string autocompleteVersions =
+            "/v3/autocomplete?id=example" + autocompleteOptions;
         await AssertSearchHitsAsync(searchPath, 1);
         await AssertSearchHitsAsync(autocompleteIds, 1);
         using var unlisted = await _client.DeleteAsync(listingPath, Ct);
         Assert.Equal(HttpStatusCode.NoContent, unlisted.StatusCode);
-        using var unlistedAgain = await _client.DeleteAsync(listingPath, Ct);
-        Assert.Equal(HttpStatusCode.NoContent, unlistedAgain.StatusCode);
-        await AssertSearchHitsAsync(searchPath, 0);
-        await AssertSearchHitsAsync(autocompleteIds, 0);
-        var hiddenVersions = await _client.GetFromJsonAsync<AutocompleteResponseDto>(
-            autocompleteVersions,
+        using var unlistedAgain = await _client.DeleteAsync(
+            listingPath,
             Ct
         );
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            unlistedAgain.StatusCode
+        );
+        await AssertSearchHitsAsync(searchPath, 0);
+        await AssertSearchHitsAsync(autocompleteIds, 0);
+        var hiddenVersions =
+            await _client.GetFromJsonAsync<AutocompleteResponseDto>(
+                autocompleteVersions,
+                Ct
+            );
         Assert.NotNull(hiddenVersions);
         Assert.Empty(hiddenVersions.Data);
 
         const string prefix = "/v3/flatcontainer/example";
         const string versionPath = prefix + "/1.0.0-beta.1";
-        const string download = versionPath + "/example.1.0.0-beta.1.nupkg";
+        const string download =
+            versionPath + "/example.1.0.0-beta.1.nupkg";
 
         using var versions = JsonDocument.Parse(
             await _client.GetStringAsync(prefix + "/index.json", Ct)
         );
-        Assert.Equal("1.0.0-beta.1", versions.RootElement.GetProperty("versions")[0].GetString());
+        Assert.Equal(
+            "1.0.0-beta.1",
+            versions.RootElement.GetProperty("versions")[0].GetString()
+        );
 
         using var registration = JsonDocument.Parse(
-            await _client.GetStringAsync("/v3/registration/example/index.json", Ct)
+            await _client.GetStringAsync(
+                "/v3/registration/example/index.json",
+                Ct
+            )
         );
-        var item = registration.RootElement.GetProperty("items")[0].GetProperty("items")[0];
+        var item = registration
+            .RootElement.GetProperty("items")[0]
+            .GetProperty("items")[0];
         using var leaf = JsonDocument.Parse(
-            await _client.GetStringAsync(item.GetProperty("@id").GetString(), Ct)
+            await _client.GetStringAsync(
+                item.GetProperty("@id").GetString(),
+                Ct
+            )
         );
-        Assert.False(leaf.RootElement.GetProperty("listed").GetBoolean());
+        Assert.False(
+            leaf.RootElement.GetProperty("listed").GetBoolean()
+        );
         Assert.Equal(
             "https://localhost" + download,
             leaf.RootElement.GetProperty("packageContent").GetString()
         );
         Assert.Equal(
             "1.0.0-beta.1+build",
-            item.GetProperty("catalogEntry").GetProperty("version").GetString()
+            item.GetProperty("catalogEntry")
+                .GetProperty("version")
+                .GetString()
         );
 
-        using var headRequest = new HttpRequestMessage(HttpMethod.Head, download);
+        using var headRequest = new HttpRequestMessage(
+            HttpMethod.Head,
+            download
+        );
         using var head = await _client.SendAsync(headRequest, Ct);
         Assert.Equal(HttpStatusCode.OK, head.StatusCode);
-        Assert.Equal(package.LongLength, head.Content.Headers.ContentLength);
-        string manifest = await _client.GetStringAsync(versionPath + "/example.nuspec", Ct);
+        Assert.Equal(
+            package.LongLength,
+            head.Content.Headers.ContentLength
+        );
+        string manifest = await _client.GetStringAsync(
+            versionPath + "/example.nuspec",
+            Ct
+        );
         Assert.Equal(
             "1.0.0-beta.1+build",
-            XDocument.Parse(manifest).Root?.Element("metadata")?.Element("version")?.Value
+            XDocument
+                .Parse(manifest)
+                .Root?.Element("metadata")
+                ?.Element("version")
+                ?.Value
         );
-        using var wrongFile = await _client.GetAsync(versionPath + "/wrong.nupkg", Ct);
+        using var wrongFile = await _client.GetAsync(
+            versionPath + "/wrong.nupkg",
+            Ct
+        );
         Assert.Equal(HttpStatusCode.NotFound, wrongFile.StatusCode);
         Assert.Equal(
             0,
-            await _database.PackageVersions.Select(version => version.DownloadCount).SingleAsync(Ct)
+            await _database
+                .PackageVersions.Select(version =>
+                    version.DownloadCount
+                )
+                .SingleAsync(Ct)
         );
 
         var downloads = await Task.WhenAll(
@@ -212,27 +305,44 @@ public sealed class PublishPackageTests : IDisposable
                 .Range(0, 4)
                 .Select(_ =>
                     _client.GetByteArrayAsync(
-                        leaf.RootElement.GetProperty("packageContent").GetString(),
+                        leaf.RootElement.GetProperty("packageContent")
+                            .GetString(),
                         Ct
                     )
                 )
         );
         Assert.All(downloads, bytes => Assert.Equal(package, bytes));
-        using var relisted = await _client.PostAsync(listingPath, null, Ct);
+        using var relisted = await _client.PostAsync(
+            listingPath,
+            null,
+            Ct
+        );
         Assert.Equal(HttpStatusCode.OK, relisted.StatusCode);
-        using var relistedAgain = await _client.PostAsync(listingPath, null, Ct);
+        using var relistedAgain = await _client.PostAsync(
+            listingPath,
+            null,
+            Ct
+        );
         Assert.Equal(HttpStatusCode.OK, relistedAgain.StatusCode);
         await AssertSearchHitsAsync(searchPath, 1);
         await AssertSearchHitsAsync(autocompleteIds, 1);
-        var listedVersions = await _client.GetFromJsonAsync<AutocompleteResponseDto>(
-            autocompleteVersions,
-            Ct
-        );
+        var listedVersions =
+            await _client.GetFromJsonAsync<AutocompleteResponseDto>(
+                autocompleteVersions,
+                Ct
+            );
         Assert.NotNull(listedVersions);
-        Assert.Equal("1.0.0-beta.1+build", Assert.Single(listedVersions.Data));
+        Assert.Equal(
+            "1.0.0-beta.1+build",
+            Assert.Single(listedVersions.Data)
+        );
         Assert.Equal(
             4,
-            await _database.PackageVersions.Select(version => version.DownloadCount).SingleAsync(Ct)
+            await _database
+                .PackageVersions.Select(version =>
+                    version.DownloadCount
+                )
+                .SingleAsync(Ct)
         );
     }
 
@@ -241,7 +351,9 @@ public sealed class PublishPackageTests : IDisposable
     [InlineData("/v3/registration/missing/1.0.0.json")]
     [InlineData("/v3/flatcontainer/missing/index.json")]
     [InlineData("/v3/flatcontainer/missing/1.0.0/missing.1.0.0.nupkg")]
-    public async Task PackageRead_UnknownPackage_ReturnsNotFound(string path)
+    public async Task PackageRead_UnknownPackage_ReturnsNotFound(
+        string path
+    )
     {
         using var response = await _client.GetAsync(path, Ct);
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
@@ -259,7 +371,11 @@ public sealed class PublishPackageTests : IDisposable
             </package>
             """;
         using var upload = CreateUpload(CreatePackage(manifest));
-        using var publish = await _client.PutAsync("/v3/package", upload, Ct);
+        using var publish = await _client.PutAsync(
+            "/v3/package",
+            upload,
+            Ct
+        );
         Assert.Equal(HttpStatusCode.Created, publish.StatusCode);
 
         const string path = "/v3/search?packageType=dotnettool";
@@ -271,11 +387,16 @@ public sealed class PublishPackageTests : IDisposable
 
         using var restarted = _factory.WithWebHostBuilder(_ => { });
         using var client = CreateHttpsClient(restarted);
-        var result = await client.GetFromJsonAsync<SearchResponseDto>(path, Ct);
+        var result = await client.GetFromJsonAsync<SearchResponseDto>(
+            path,
+            Ct
+        );
         Assert.NotNull(result);
         Assert.Equal(
             ["DotnetTool", "Custom"],
-            Assert.Single(result.Data).PackageTypes.Select(type => type.Name)
+            Assert
+                .Single(result.Data)
+                .PackageTypes.Select(type => type.Name)
         );
     }
 
@@ -285,13 +406,20 @@ public sealed class PublishPackageTests : IDisposable
         byte[] package = CreatePackage();
         using var body = CreateUpload(package);
 
-        using var response = await _client.PutAsync("/v3/package", body, Ct);
+        using var response = await _client.PutAsync(
+            "/v3/package",
+            body,
+            Ct
+        );
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.Equal(
             package,
             await File.ReadAllBytesAsync(
-                Path.Combine(_directory.FullName, "packages/example/1.0.0/package.nupkg"),
+                Path.Combine(
+                    _directory.FullName,
+                    "packages/example/1.0.0/package.nupkg"
+                ),
                 Ct
             )
         );
@@ -305,21 +433,39 @@ public sealed class PublishPackageTests : IDisposable
         Assert.Equal("Dpax", storedVersion.Authors);
         Assert.Equal("Test package.", storedVersion.Description);
         Assert.True(storedVersion.IsListed);
-        Assert.Equal(package.LongLength, storedVersion.PackageSizeBytes);
+        Assert.Equal(
+            package.LongLength,
+            storedVersion.PackageSizeBytes
+        );
     }
 
     [Theory]
     [InlineData("not a zip", false)]
     [InlineData("<package>", true)]
-    [InlineData("<package><metadata><version>1.0.0</version></metadata></package>", true)]
-    [InlineData("<package><metadata><id>Example</id></metadata></package>", true)]
-    public async Task Publish_InvalidPackage_ReturnsBadRequestAndCleansUp(string content, bool zip)
+    [InlineData(
+        "<package><metadata><version>1.0.0</version></metadata></package>",
+        true
+    )]
+    [InlineData(
+        "<package><metadata><id>Example</id></metadata></package>",
+        true
+    )]
+    public async Task Publish_InvalidPackage_ReturnsBadRequestAndCleansUp(
+        string content,
+        bool zip
+    )
     {
         using var body = CreateUpload(
-            zip ? CreatePackage(content) : Encoding.UTF8.GetBytes(content)
+            zip
+                ? CreatePackage(content)
+                : Encoding.UTF8.GetBytes(content)
         );
 
-        using var response = await _client.PutAsync("/v3/package", body, Ct);
+        using var response = await _client.PutAsync(
+            "/v3/package",
+            body,
+            Ct
+        );
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Empty(StoredFiles);
@@ -333,7 +479,10 @@ public sealed class PublishPackageTests : IDisposable
         byte[][] packages = Enumerable
             .Range(0, 8)
             .Select(index =>
-                CreatePackage(Manifest("Example", "1.0.0") + $"<!-- upload {index} -->")
+                CreatePackage(
+                    Manifest("Example", "1.0.0")
+                        + $"<!-- upload {index} -->"
+                )
             )
             .ToArray();
         var responses = await Task.WhenAll(
@@ -345,23 +494,33 @@ public sealed class PublishPackageTests : IDisposable
         );
         try
         {
-            int winner = Assert.Single(Enumerable.Range(0, responses.Length), index =>
-                responses[index].StatusCode == HttpStatusCode.Created
+            int winner = Assert.Single(
+                Enumerable.Range(0, responses.Length),
+                index =>
+                    responses[index].StatusCode
+                    == HttpStatusCode.Created
             );
             Assert.Equal(
                 7,
-                responses.Count(response => response.StatusCode == HttpStatusCode.Conflict)
+                responses.Count(response =>
+                    response.StatusCode == HttpStatusCode.Conflict
+                )
             );
             Assert.Equal(
                 packages[winner],
                 await File.ReadAllBytesAsync(
-                    Path.Combine(_directory.FullName, "packages/example/1.0.0/package.nupkg"),
+                    Path.Combine(
+                        _directory.FullName,
+                        "packages/example/1.0.0/package.nupkg"
+                    ),
                     Ct
                 )
             );
             Assert.Single(StoredFiles);
             Assert.Single(await _database.Packages.ToListAsync(Ct));
-            Assert.Single(await _database.PackageVersions.ToListAsync(Ct));
+            Assert.Single(
+                await _database.PackageVersions.ToListAsync(Ct)
+            );
         }
         finally
         {
@@ -371,10 +530,26 @@ public sealed class PublishPackageTests : IDisposable
     }
 
     [Theory]
-    [InlineData("text/plain", "anything", HttpStatusCode.UnsupportedMediaType)]
-    [InlineData("multipart/form-data", "anything", HttpStatusCode.BadRequest)]
-    [InlineData("multipart/form-data; boundary=test", "--test--\r\n", HttpStatusCode.BadRequest)]
-    [InlineData("multipart/form-data; boundary=test", "garbage", HttpStatusCode.BadRequest)]
+    [InlineData(
+        "text/plain",
+        "anything",
+        HttpStatusCode.UnsupportedMediaType
+    )]
+    [InlineData(
+        "multipart/form-data",
+        "anything",
+        HttpStatusCode.BadRequest
+    )]
+    [InlineData(
+        "multipart/form-data; boundary=test",
+        "--test--\r\n",
+        HttpStatusCode.BadRequest
+    )]
+    [InlineData(
+        "multipart/form-data; boundary=test",
+        "garbage",
+        HttpStatusCode.BadRequest
+    )]
     [InlineData(
         "multipart/form-data; boundary=test",
         "--test\r\nContent-Disposition: form-data; name=package\r\n\r\ntruncated",
@@ -386,10 +561,19 @@ public sealed class PublishPackageTests : IDisposable
         HttpStatusCode expected
     )
     {
-        using var body = new ByteArrayContent(Encoding.UTF8.GetBytes(content));
-        body.Headers.TryAddWithoutValidation("Content-Type", contentType);
+        using var body = new ByteArrayContent(
+            Encoding.UTF8.GetBytes(content)
+        );
+        body.Headers.TryAddWithoutValidation(
+            "Content-Type",
+            contentType
+        );
 
-        using var response = await _client.PutAsync("/v3/package", body, Ct);
+        using var response = await _client.PutAsync(
+            "/v3/package",
+            body,
+            Ct
+        );
 
         Assert.Equal(expected, response.StatusCode);
         Assert.Empty(StoredFiles);
@@ -399,7 +583,9 @@ public sealed class PublishPackageTests : IDisposable
     public async Task Upload_StorageFailure_PropagatesOriginalExceptionAndCleansUp()
     {
         var failure = new IOException("Simulated disk failure.");
-        var service = CreateService(new RenameFailureStorage(_storage, failure));
+        var service = CreateService(
+            new RenameFailureStorage(_storage, failure)
+        );
         using var package = new MemoryStream(CreatePackage());
 
         var actual = await Assert.ThrowsAsync<IOException>(() =>
@@ -415,15 +601,21 @@ public sealed class PublishPackageTests : IDisposable
     [Fact]
     public async Task Upload_CancellationDuringRename_PropagatesCancellationAndCleansUp()
     {
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        using var cancellation =
+            CancellationTokenSource.CreateLinkedTokenSource(Ct);
         cancellation.Cancel();
-        var failure = new OperationCanceledException(cancellation.Token);
-        var service = CreateService(new RenameFailureStorage(_storage, failure));
+        var failure = new OperationCanceledException(
+            cancellation.Token
+        );
+        var service = CreateService(
+            new RenameFailureStorage(_storage, failure)
+        );
         using var package = new MemoryStream(CreatePackage());
 
-        var actual = await Assert.ThrowsAsync<OperationCanceledException>(() =>
-            service.UploadPackageAsync(package, Ct)
-        );
+        var actual =
+            await Assert.ThrowsAsync<OperationCanceledException>(() =>
+                service.UploadPackageAsync(package, Ct)
+            );
 
         Assert.Same(failure, actual);
         Assert.Empty(StoredFiles);
@@ -441,15 +633,18 @@ public sealed class PublishPackageTests : IDisposable
                 failCleanup: true
             )
         );
-        using var package = new MemoryStream(CreatePackage("<package>"));
+        using var package = new MemoryStream(
+            CreatePackage("<package>")
+        );
 
         var result = await service.UploadPackageAsync(package, Ct);
 
         var error = result switch
         {
-            Success<PackageIdentity> => throw new InvalidOperationException(
-                "Expected invalid package."
-            ),
+            Success<PackageIdentity> =>
+                throw new InvalidOperationException(
+                    "Expected invalid package."
+                ),
             Failure<PublishError> failure => failure.Error,
         };
         Assert.True(error is InvalidPackage);
@@ -458,8 +653,12 @@ public sealed class PublishPackageTests : IDisposable
     [Fact]
     public async Task Upload_DatabaseCommitFailure_RemovesPublishedFileAndRollsBackMetadata()
     {
-        var failure = new IOException("Simulated database commit failure.");
-        await using var database = CreateDatabase(new CommitFailureInterceptor(failure));
+        var failure = new IOException(
+            "Simulated database commit failure."
+        );
+        await using var database = CreateDatabase(
+            new CommitFailureInterceptor(failure)
+        );
         var service = CreateService(_storage, database);
         using var package = new MemoryStream(CreatePackage());
 
@@ -477,14 +676,28 @@ public sealed class PublishPackageTests : IDisposable
     public async Task Publish_DuplicateWithMissingFile_UsesDatabaseIdentityAndReturnsConflict()
     {
         using var firstBody = CreateUpload(CreatePackage());
-        using var firstResponse = await _client.PutAsync("/v3/package", firstBody, Ct);
+        using var firstResponse = await _client.PutAsync(
+            "/v3/package",
+            firstBody,
+            Ct
+        );
         Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
-        await _storage.DeleteObjectAsync("packages/example/1.0.0/package.nupkg", Ct);
+        await _storage.DeleteObjectAsync(
+            "packages/example/1.0.0/package.nupkg",
+            Ct
+        );
 
         using var secondBody = CreateUpload(CreatePackage());
-        using var secondResponse = await _client.PutAsync("/v3/package", secondBody, Ct);
+        using var secondResponse = await _client.PutAsync(
+            "/v3/package",
+            secondBody,
+            Ct
+        );
 
-        Assert.Equal(HttpStatusCode.Conflict, secondResponse.StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Conflict,
+            secondResponse.StatusCode
+        );
         Assert.Empty(StoredFiles);
         Assert.Single(await _database.PackageVersions.ToListAsync(Ct));
     }
@@ -494,13 +707,27 @@ public sealed class PublishPackageTests : IDisposable
     {
         byte[] original = [1, 2, 3];
         using var source = new MemoryStream(original);
-        await _storage.StoreObjectAsync("packages/example/1.0.0/package.nupkg", source, Ct);
+        await _storage.StoreObjectAsync(
+            "packages/example/1.0.0/package.nupkg",
+            source,
+            Ct
+        );
         using var body = CreateUpload(CreatePackage());
 
-        using var response = await _client.PutAsync("/v3/package", body, Ct);
+        using var response = await _client.PutAsync(
+            "/v3/package",
+            body,
+            Ct
+        );
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal(original, await File.ReadAllBytesAsync(StoredFiles.Single().FullName, Ct));
+        Assert.Equal(
+            original,
+            await File.ReadAllBytesAsync(
+                StoredFiles.Single().FullName,
+                Ct
+            )
+        );
         Assert.Empty(await _database.Packages.ToListAsync(Ct));
         Assert.Empty(await _database.PackageVersions.ToListAsync(Ct));
     }
@@ -534,7 +761,10 @@ public sealed class PublishPackageTests : IDisposable
         try
         {
             Assert.All(responses, response =>
-                Assert.Equal(HttpStatusCode.Created, response.StatusCode)
+                Assert.Equal(
+                    HttpStatusCode.Created,
+                    response.StatusCode
+                )
             );
             var storedPackage = await _database
                 .Packages.Include(package => package.Versions)
@@ -542,17 +772,30 @@ public sealed class PublishPackageTests : IDisposable
             Assert.Equal(2, storedPackage.Versions.Count);
             for (int index = 0; index < versions.Length; index++)
             {
-                var version = Assert.Single(storedPackage.Versions, version =>
-                    version.Version == versions[index]
+                var version = Assert.Single(
+                    storedPackage.Versions,
+                    version => version.Version == versions[index]
                 );
                 Assert.Equal($"Author {index}", version.Authors);
-                Assert.Equal($"Description {index}", version.Description);
+                Assert.Equal(
+                    $"Description {index}",
+                    version.Description
+                );
                 Assert.Equal($"Title {index}", version.Title);
                 Assert.Equal($"tag{index}", version.Tags);
-                Assert.Equal($"https://example.com/{index}", version.ProjectUrl);
+                Assert.Equal(
+                    $"https://example.com/{index}",
+                    version.ProjectUrl
+                );
                 Assert.Equal(index == 1, version.IsPrerelease);
-                Assert.Equal(index == 0 ? "1.0.0" : "2.0.0-beta", version.NormalizedVersion);
-                Assert.Equal(packages[index].LongLength, version.PackageSizeBytes);
+                Assert.Equal(
+                    index == 0 ? "1.0.0" : "2.0.0-beta",
+                    version.NormalizedVersion
+                );
+                Assert.Equal(
+                    packages[index].LongLength,
+                    version.PackageSizeBytes
+                );
                 Assert.True(version.IsListed);
             }
             Assert.Equal(2, StoredFiles.Length);
@@ -578,9 +821,15 @@ public sealed class PublishPackageTests : IDisposable
         string version
     )
     {
-        using var body = CreateUpload(CreatePackage(Manifest(id, version)));
+        using var body = CreateUpload(
+            CreatePackage(Manifest(id, version))
+        );
 
-        using var response = await _client.PutAsync("/v3/package", body, Ct);
+        using var response = await _client.PutAsync(
+            "/v3/package",
+            body,
+            Ct
+        );
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Empty(StoredFiles);
@@ -596,15 +845,30 @@ public sealed class PublishPackageTests : IDisposable
         string normalizedVersion
     )
     {
-        byte[] original = CreatePackage(Manifest("Example", firstVersion));
+        byte[] original = CreatePackage(
+            Manifest("Example", firstVersion)
+        );
         using var firstBody = CreateUpload(original);
-        using var secondBody = CreateUpload(CreatePackage(Manifest("EXAMPLE", secondVersion)));
+        using var secondBody = CreateUpload(
+            CreatePackage(Manifest("EXAMPLE", secondVersion))
+        );
 
-        using var firstResponse = await _client.PutAsync("/v3/package", firstBody, Ct);
-        using var secondResponse = await _client.PutAsync("/v3/package", secondBody, Ct);
+        using var firstResponse = await _client.PutAsync(
+            "/v3/package",
+            firstBody,
+            Ct
+        );
+        using var secondResponse = await _client.PutAsync(
+            "/v3/package",
+            secondBody,
+            Ct
+        );
 
         Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, secondResponse.StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Conflict,
+            secondResponse.StatusCode
+        );
         Assert.Single(StoredFiles);
         Assert.Equal(
             original,
@@ -624,11 +888,23 @@ public sealed class PublishPackageTests : IDisposable
     [Fact]
     public async Task Publish_DifferentIdentitiesWithSameOldFileName_StoreSeparatePackages()
     {
-        using var firstBody = CreateUpload(CreatePackage(Manifest("A-1.0.0", "2.0.0")));
-        using var secondBody = CreateUpload(CreatePackage(Manifest("A", "1.0.0-2.0.0")));
+        using var firstBody = CreateUpload(
+            CreatePackage(Manifest("A-1.0.0", "2.0.0"))
+        );
+        using var secondBody = CreateUpload(
+            CreatePackage(Manifest("A", "1.0.0-2.0.0"))
+        );
 
-        using var firstResponse = await _client.PutAsync("/v3/package", firstBody, Ct);
-        using var secondResponse = await _client.PutAsync("/v3/package", secondBody, Ct);
+        using var firstResponse = await _client.PutAsync(
+            "/v3/package",
+            firstBody,
+            Ct
+        );
+        using var secondResponse = await _client.PutAsync(
+            "/v3/package",
+            secondBody,
+            Ct
+        );
 
         Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
         Assert.Equal(HttpStatusCode.Created, secondResponse.StatusCode);
@@ -647,19 +923,28 @@ public sealed class PublishPackageTests : IDisposable
     {
         byte[] package = CreatePackage();
         using var factory = WithLimits(options =>
-            options.MaxPackageBytes = package.Length - (oversized ? 1 : 0)
+            options.MaxPackageBytes =
+                package.Length - (oversized ? 1 : 0)
         );
         using var client = CreateHttpsClient(factory);
         using var body = new MultipartFormDataContent();
         body.Add(
-            unknownLength ? new UnknownLengthContent(package) : new ByteArrayContent(package),
+            unknownLength
+                ? new UnknownLengthContent(package)
+                : new ByteArrayContent(package),
             "package"
         );
 
-        using var response = await client.PutAsync("/v3/package", body, Ct);
+        using var response = await client.PutAsync(
+            "/v3/package",
+            body,
+            Ct
+        );
 
         Assert.Equal(
-            oversized ? HttpStatusCode.RequestEntityTooLarge : HttpStatusCode.Created,
+            oversized
+                ? HttpStatusCode.RequestEntityTooLarge
+                : HttpStatusCode.Created,
             response.StatusCode
         );
         if (oversized)
@@ -671,39 +956,68 @@ public sealed class PublishPackageTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Publish_TotalRequestSizeLimit_RejectsOversizedBodies(bool unknownLength)
+    public async Task Publish_TotalRequestSizeLimit_RejectsOversizedBodies(
+        bool unknownLength
+    )
     {
-        using var factory = WithLimits(options => options.MaxPackageBytes = 1);
+        using var factory = WithLimits(options =>
+            options.MaxPackageBytes = 1
+        );
         using var client = CreateHttpsClient(factory);
-        byte[] content = new byte[PackageOptions.MultipartOverheadBytes + 2];
+        byte[] content = new byte[
+            PackageOptions.MultipartOverheadBytes + 2
+        ];
         using HttpContent body = unknownLength
             ? new UnknownLengthContent(content)
             : new ByteArrayContent(content);
-        body.Headers.TryAddWithoutValidation("Content-Type", "multipart/form-data; boundary=test");
+        body.Headers.TryAddWithoutValidation(
+            "Content-Type",
+            "multipart/form-data; boundary=test"
+        );
 
-        using var response = await client.PutAsync("/v3/package", body, Ct);
+        using var response = await client.PutAsync(
+            "/v3/package",
+            body,
+            Ct
+        );
 
-        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        Assert.Equal(
+            HttpStatusCode.RequestEntityTooLarge,
+            response.StatusCode
+        );
         Assert.Empty(StoredFiles);
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Publish_ManifestLimit_UsesDecompressedSize(bool oversized)
+    public async Task Publish_ManifestLimit_UsesDecompressedSize(
+        bool oversized
+    )
     {
-        string manifest = Manifest("Example", "1.0.0") + "<!--" + new string('x', 4096) + "-->";
+        string manifest =
+            Manifest("Example", "1.0.0")
+            + "<!--"
+            + new string('x', 4096)
+            + "-->";
         int manifestBytes = Encoding.UTF8.GetByteCount(manifest);
         using var factory = WithLimits(options =>
-            options.MaxManifestBytes = manifestBytes - (oversized ? 1 : 0)
+            options.MaxManifestBytes =
+                manifestBytes - (oversized ? 1 : 0)
         );
         using var client = CreateHttpsClient(factory);
         using var body = CreateUpload(CreatePackage(manifest));
 
-        using var response = await client.PutAsync("/v3/package", body, Ct);
+        using var response = await client.PutAsync(
+            "/v3/package",
+            body,
+            Ct
+        );
 
         Assert.Equal(
-            oversized ? HttpStatusCode.BadRequest : HttpStatusCode.Created,
+            oversized
+                ? HttpStatusCode.BadRequest
+                : HttpStatusCode.Created,
             response.StatusCode
         );
         if (oversized)
@@ -719,11 +1033,17 @@ public sealed class PublishPackageTests : IDisposable
     [InlineData(
         "<!DOCTYPE package [<!ENTITY id 'Example'>]><package><metadata><id>&id;</id><version>1.0.0</version></metadata></package>"
     )]
-    public async Task Publish_AmbiguousOrDtdManifest_ReturnsBadRequest(string manifest)
+    public async Task Publish_AmbiguousOrDtdManifest_ReturnsBadRequest(
+        string manifest
+    )
     {
         using var body = CreateUpload(CreatePackage(manifest));
 
-        using var response = await _client.PutAsync("/v3/package", body, Ct);
+        using var response = await _client.PutAsync(
+            "/v3/package",
+            body,
+            Ct
+        );
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Empty(StoredFiles);
@@ -732,12 +1052,18 @@ public sealed class PublishPackageTests : IDisposable
     [Fact]
     public async Task Publish_BoundaryExceedsConfiguredLimit_ReturnsBadRequest()
     {
-        using var factory = WithLimits(options => options.MaxBoundaryLength = 4);
+        using var factory = WithLimits(options =>
+            options.MaxBoundaryLength = 4
+        );
         using var client = CreateHttpsClient(factory);
         using var body = new MultipartFormDataContent("boundary");
         body.Add(new ByteArrayContent(CreatePackage()), "package");
 
-        using var response = await client.PutAsync("/v3/package", body, Ct);
+        using var response = await client.PutAsync(
+            "/v3/package",
+            body,
+            Ct
+        );
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Empty(StoredFiles);
@@ -746,44 +1072,65 @@ public sealed class PublishPackageTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Publish_ConfiguredStorageRoot_IsUsed(bool relative)
+    public async Task Publish_ConfiguredStorageRoot_IsUsed(
+        bool relative
+    )
     {
-        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
-        {
-            builder.UseSetting("ConnectionStrings:Dpax", _connectionString);
-            builder.UseSetting("Publishing:ApiKey", ApiKey);
-            builder.ConfigureServices(services =>
-                services
-                    .AddOptions<StorageOptions>()
-                    .Configure<IHostEnvironment>(
-                        (options, environment) =>
-                            options.RootPath = relative
-                                ? Path.GetRelativePath(
-                                    environment.ContentRootPath,
-                                    _directory.FullName
-                                )
-                                : _directory.FullName
-                    )
+        using var factory =
+            new WebApplicationFactory<Program>().WithWebHostBuilder(
+                builder =>
+                {
+                    builder.UseSetting(
+                        "ConnectionStrings:Dpax",
+                        _connectionString
+                    );
+                    builder.UseSetting("Publishing:ApiKey", ApiKey);
+                    builder.ConfigureServices(services =>
+                        services
+                            .AddOptions<StorageOptions>()
+                            .Configure<IHostEnvironment>(
+                                (options, environment) =>
+                                    options.RootPath = relative
+                                        ? Path.GetRelativePath(
+                                            environment.ContentRootPath,
+                                            _directory.FullName
+                                        )
+                                        : _directory.FullName
+                            )
+                    );
+                }
             );
-        });
         using var client = CreateHttpsClient(factory);
         using var body = CreateUpload(CreatePackage());
 
-        using var response = await client.PutAsync("/v3/package", body, Ct);
+        using var response = await client.PutAsync(
+            "/v3/package",
+            body,
+            Ct
+        );
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.Single(StoredFiles);
     }
 
-    private WebApplicationFactory<Program> WithLimits(Action<PackageOptions> configure) =>
+    private WebApplicationFactory<Program> WithLimits(
+        Action<PackageOptions> configure
+    ) =>
         _factory.WithWebHostBuilder(builder =>
-            builder.ConfigureServices(services => services.PostConfigure(configure))
+            builder.ConfigureServices(services =>
+                services.PostConfigure(configure)
+            )
         );
 
-    private static HttpClient CreateHttpsClient(WebApplicationFactory<Program> factory)
+    private static HttpClient CreateHttpsClient(
+        WebApplicationFactory<Program> factory
+    )
     {
         var client = factory.CreateClient(
-            new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") }
+            new WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri("https://localhost"),
+            }
         );
         client.DefaultRequestHeaders.Add(ApiKeyHeader, ApiKey);
         return client;
@@ -791,14 +1138,22 @@ public sealed class PublishPackageTests : IDisposable
 
     private async Task AssertSearchHitsAsync(string path, int expected)
     {
-        using var response = JsonDocument.Parse(await _client.GetStringAsync(path, Ct));
-        Assert.Equal(expected, response.RootElement.GetProperty("totalHits").GetInt32());
+        using var response = JsonDocument.Parse(
+            await _client.GetStringAsync(path, Ct)
+        );
+        Assert.Equal(
+            expected,
+            response.RootElement.GetProperty("totalHits").GetInt32()
+        );
     }
 
     private static string Manifest(string id, string version) =>
         $"<package><metadata><id>{id}</id><version>{version}</version></metadata></package>";
 
-    private PackageService CreateService(IStorageService storage, DpaxDbContext? database = null) =>
+    private PackageService CreateService(
+        IStorageService storage,
+        DpaxDbContext? database = null
+    ) =>
         new(
             NullLogger<PackageService>.Instance,
             storage,
@@ -806,7 +1161,9 @@ public sealed class PublishPackageTests : IDisposable
             database ?? _database
         );
 
-    private DpaxDbContext CreateDatabase(params IInterceptor[] interceptors) =>
+    private DpaxDbContext CreateDatabase(
+        params IInterceptor[] interceptors
+    ) =>
         new(
             new DbContextOptionsBuilder<DpaxDbContext>()
                 .UseSqlite(_connectionString)
@@ -818,16 +1175,28 @@ public sealed class PublishPackageTests : IDisposable
     {
         var body = new MultipartFormDataContent();
         // NuGet ignores the part name and file name; the first section is the package.
-        body.Add(new ByteArrayContent(package), "arbitrary-name", "arbitrary-file.nupkg");
+        body.Add(
+            new ByteArrayContent(package),
+            "arbitrary-name",
+            "arbitrary-file.nupkg"
+        );
         return body;
     }
 
     private static byte[] CreatePackage(string? manifest = null)
     {
         using var package = new MemoryStream();
-        using (var archive = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
+        using (
+            var archive = new ZipArchive(
+                package,
+                ZipArchiveMode.Create,
+                leaveOpen: true
+            )
+        )
         {
-            using var writer = new StreamWriter(archive.CreateEntry("Example.nuspec").Open());
+            using var writer = new StreamWriter(
+                archive.CreateEntry("Example.nuspec").Open()
+            );
             writer.Write(
                 manifest
                     ?? """
@@ -877,13 +1246,19 @@ public sealed class PublishPackageTests : IDisposable
             CancellationToken cancellationToken = default
         ) => Task.FromException(failure);
 
-        public Task DeleteObjectAsync(string path, CancellationToken cancellationToken = default) =>
+        public Task DeleteObjectAsync(
+            string path,
+            CancellationToken cancellationToken = default
+        ) =>
             failCleanup
-                ? Task.FromException(new IOException("Simulated cleanup failure."))
+                ? Task.FromException(
+                    new IOException("Simulated cleanup failure.")
+                )
                 : storage.DeleteObjectAsync(path, cancellationToken);
     }
 
-    private sealed class CommitFailureInterceptor(Exception failure) : DbTransactionInterceptor
+    private sealed class CommitFailureInterceptor(Exception failure)
+        : DbTransactionInterceptor
     {
         public override ValueTask<InterceptionResult> TransactionCommittingAsync(
             DbTransaction transaction,
@@ -893,7 +1268,8 @@ public sealed class PublishPackageTests : IDisposable
         ) => throw failure;
     }
 
-    private sealed class UnknownLengthContent(byte[] content) : HttpContent
+    private sealed class UnknownLengthContent(byte[] content)
+        : HttpContent
     {
         protected override bool TryComputeLength(out long length)
         {
@@ -901,7 +1277,9 @@ public sealed class PublishPackageTests : IDisposable
             return false;
         }
 
-        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
-            stream.WriteAsync(content).AsTask();
+        protected override Task SerializeToStreamAsync(
+            Stream stream,
+            TransportContext? context
+        ) => stream.WriteAsync(content).AsTask();
     }
 }

@@ -6,7 +6,10 @@ namespace Dpax.Services.Package;
 
 public static partial class PackageIdentityValidator
 {
-    public static Result<PackageIdentity, InvalidPackage> Validate(string id, string version)
+    public static Result<PackageIdentity, InvalidPackage> Validate(
+        string id,
+        string version
+    )
     {
         if (id.Length is 0 or > 100 || !PackageIdPattern().IsMatch(id))
         {
@@ -19,18 +22,29 @@ public static partial class PackageIdentityValidator
 
         if (!NuGetVersion.TryParse(version, out var parsedVersion))
             return new Failure<InvalidPackage>(
-                new InvalidPackage("Package version is not a valid NuGet version.")
+                new InvalidPackage(
+                    "Package version is not a valid NuGet version."
+                )
             );
 
-        var normalizedVersion = parsedVersion.ToNormalizedString().ToLowerInvariant();
+        var normalizedVersion = parsedVersion
+            .ToNormalizedString()
+            .ToLowerInvariant();
         if (normalizedVersion.Length > 255)
             return new Failure<InvalidPackage>(
-                new InvalidPackage("Normalized package version exceeds 255 characters.")
+                new InvalidPackage(
+                    "Normalized package version exceeds 255 characters."
+                )
             );
 
-        return new Success<PackageIdentity>(new PackageIdentity(id, normalizedVersion));
+        return new Success<PackageIdentity>(
+            new PackageIdentity(id, normalizedVersion)
+        );
     }
 
-    [GeneratedRegex(@"\A[A-Za-z0-9_]+(?:[.-][A-Za-z0-9_]+)*\z", RegexOptions.NonBacktracking)]
+    [GeneratedRegex(
+        @"\A[A-Za-z0-9_]+(?:[.-][A-Za-z0-9_]+)*\z",
+        RegexOptions.NonBacktracking
+    )]
     private static partial Regex PackageIdPattern();
 }
