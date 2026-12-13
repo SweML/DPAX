@@ -12,16 +12,9 @@ public static class NuGetEndpoints
         PackageReadEndpoints.Map(group);
 
         group
-            .MapMethods(
-                "/search",
-                ["GET", "HEAD"],
-                NuGetHandlers.Search
-            )
+            .MapMethods("/search", ["GET", "HEAD"], NuGetHandlers.Search)
             .WithMetadata([
-                new NuGetResourceMetadata(
-                    "SearchQueryService",
-                    "/v3/search"
-                ),
+                new NuGetResourceMetadata("SearchQueryService", "/v3/search"),
                 new NuGetResourceMetadata(
                     "SearchQueryService/3.0.0-beta",
                     "/v3/search"
@@ -64,10 +57,7 @@ public static class NuGetEndpoints
         var publishing = group
             .MapGroup("/package")
             .WithMetadata(
-                new NuGetResourceMetadata(
-                    "PackagePublish/2.0.0",
-                    "/v3/package"
-                )
+                new NuGetResourceMetadata("PackagePublish/2.0.0", "/v3/package")
             )
             .AddEndpointFilter<PackageWriteAuthorizationFilter>();
 

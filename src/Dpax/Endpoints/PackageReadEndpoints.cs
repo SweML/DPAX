@@ -45,11 +45,7 @@ internal static class PackageReadEndpoints
                 )
             );
         content.MapMethods("/{id}/index.json", ReadMethods, Versions);
-        content.MapMethods(
-            "/{id}/{version}/{fileName}",
-            ReadMethods,
-            Download
-        );
+        content.MapMethods("/{id}/{version}/{fileName}", ReadMethods, Download);
     }
 
     private static async Task<IResult> RegistrationIndex(
@@ -66,9 +62,7 @@ internal static class PackageReadEndpoints
             baseUrl + ContentPath,
             ct
         );
-        return index is null
-            ? TypedResults.NotFound()
-            : TypedResults.Ok(index);
+        return index is null ? TypedResults.NotFound() : TypedResults.Ok(index);
     }
 
     private static async Task<IResult> RegistrationLeaf(
@@ -92,9 +86,7 @@ internal static class PackageReadEndpoints
             baseUrl + ContentPath,
             ct
         );
-        return leaf is null
-            ? TypedResults.NotFound()
-            : TypedResults.Ok(leaf);
+        return leaf is null ? TypedResults.NotFound() : TypedResults.Ok(leaf);
     }
 
     private static async Task<IResult> Versions(
@@ -154,10 +146,6 @@ internal static class PackageReadEndpoints
         );
         return stream is null
             ? TypedResults.NotFound()
-            : TypedResults.File(
-                stream,
-                "application/octet-stream",
-                fileName
-            );
+            : TypedResults.File(stream, "application/octet-stream", fileName);
     }
 }

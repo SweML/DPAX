@@ -10,17 +10,14 @@ namespace Dpax.Extensions;
 
 public static class ServiceCollectionExtensions
 {
-    public static IServiceCollection AddDpax(
-        this IServiceCollection services
-    )
+    public static IServiceCollection AddDpax(this IServiceCollection services)
     {
         services.AddDbContext<DpaxDbContext>(
             (provider, options) =>
             {
                 var configuration =
                     provider.GetRequiredService<IConfiguration>();
-                var connectionString =
-                    configuration.GetConnectionString("Dpax")
+                var connectionString = configuration.GetConnectionString("Dpax")
                     ?? throw new InvalidOperationException(
                         "Connection string 'Dpax' is required."
                     );
@@ -43,8 +40,7 @@ public static class ServiceCollectionExtensions
                 options =>
                     options.MaxPackageBytes > 0
                     && options.MaxPackageBytes
-                        < long.MaxValue
-                            - PackageOptions.MultipartOverheadBytes,
+                        < long.MaxValue - PackageOptions.MultipartOverheadBytes,
                 "Package size limit must be positive and leave room for multipart overhead."
             )
             .Validate(
@@ -75,8 +71,7 @@ public static class ServiceCollectionExtensions
             var options = provider
                 .GetRequiredService<IOptions<StorageOptions>>()
                 .Value;
-            var environment =
-                provider.GetRequiredService<IHostEnvironment>();
+            var environment = provider.GetRequiredService<IHostEnvironment>();
             var storageRoot = Path.GetFullPath(
                 options.RootPath,
                 environment.ContentRootPath

@@ -48,8 +48,7 @@ public static class NuGetHandlers
 
         if (HttpMethods.IsHead(http.Request.Method))
         {
-            http.Response.ContentType =
-                "application/json; charset=utf-8";
+            http.Response.ContentType = "application/json; charset=utf-8";
             return TypedResults.Ok();
         }
 
@@ -97,15 +96,11 @@ public static class NuGetHandlers
             );
         }
 
-        var boundary = HeaderUtilities
-            .RemoveQuotes(contentType.Boundary)
-            .Value;
+        var boundary = HeaderUtilities.RemoveQuotes(contentType.Boundary).Value;
 
         if (string.IsNullOrWhiteSpace(boundary))
         {
-            return TypedResults.BadRequest(
-                "Missing multipart boundary."
-            );
+            return TypedResults.BadRequest("Missing multipart boundary.");
         }
 
         var limits = options.Value;
@@ -122,23 +117,17 @@ public static class NuGetHandlers
         var requestSizeFeature =
             request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
         if (requestSizeFeature is { IsReadOnly: false })
-            requestSizeFeature.MaxRequestBodySize =
-                limits.MaxRequestBytes;
+            requestSizeFeature.MaxRequestBodySize = limits.MaxRequestBytes;
 
         using var requestBody = new LimitedReadStream(
             request.Body,
             limits.MaxRequestBytes
         );
-        var multipartReader = new MultipartReader(
-            boundary,
-            requestBody
-        );
+        var multipartReader = new MultipartReader(boundary, requestBody);
         MultipartSection? packageSection;
         try
         {
-            packageSection = await multipartReader.ReadNextSectionAsync(
-                ct
-            );
+            packageSection = await multipartReader.ReadNextSectionAsync(ct);
         }
         catch (ReadLimitExceededException)
         {
@@ -153,12 +142,9 @@ public static class NuGetHandlers
                 StatusCodes.Status413PayloadTooLarge
             );
         }
-        catch (Exception ex)
-            when (ex is InvalidDataException or IOException)
+        catch (Exception ex) when (ex is InvalidDataException or IOException)
         {
-            return TypedResults.BadRequest(
-                "Invalid multipart request."
-            );
+            return TypedResults.BadRequest("Invalid multipart request.");
         }
 
         if (packageSection is null)
@@ -167,16 +153,11 @@ public static class NuGetHandlers
         }
 
         // Classify errors from reading the HTTP body separately from storage I/O errors.
-        using var packageStream = new PackageUploadStream(
-            packageSection.Body
-        );
+        using var packageStream = new PackageUploadStream(packageSection.Body);
         Result<PackageIdentity, PublishError> result;
         try
         {
-            result = await packageService.UploadPackageAsync(
-                packageStream,
-                ct
-            );
+            result = await packageService.UploadPackageAsync(packageStream, ct);
         }
         catch (BadHttpRequestException ex)
             when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
@@ -215,28 +196,14 @@ public static class NuGetHandlers
         string version,
         PackageService packageService,
         CancellationToken ct
-    ) =>
-        SetPackageListingAsync(
-            id,
-            version,
-            listed: false,
-            packageService,
-            ct
-        );
+    ) => SetPackageListingAsync(id, version, listed: false, packageService, ct);
 
     internal static Task<IResult> RelistPackage(
         string id,
         string version,
         PackageService packageService,
         CancellationToken ct
-    ) =>
-        SetPackageListingAsync(
-            id,
-            version,
-            listed: true,
-            packageService,
-            ct
-        );
+    ) => SetPackageListingAsync(id, version, listed: true, packageService, ct);
 
     private static async Task<IResult> SetPackageListingAsync(
         string id,
@@ -249,11 +216,7 @@ public static class NuGetHandlers
         if (
             PackageIdentityValidator.Validate(id, version)
                 is not Success<PackageIdentity> valid
-            || !await packageService.SetListingAsync(
-                valid.Value,
-                listed,
-                ct
-            )
+            || !await packageService.SetListingAsync(valid.Value, listed, ct)
         )
         {
             return TypedResults.NotFound();

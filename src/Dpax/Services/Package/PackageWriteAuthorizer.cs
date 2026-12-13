@@ -5,9 +5,7 @@ using Microsoft.Extensions.Options;
 
 namespace Dpax.Services.Package;
 
-public sealed class PackageWriteAuthorizer(
-    IOptions<PublishingOptions> options
-)
+public sealed class PackageWriteAuthorizer(IOptions<PublishingOptions> options)
 {
     private readonly byte[]? _keyHash = HashKey(options.Value.ApiKey);
 

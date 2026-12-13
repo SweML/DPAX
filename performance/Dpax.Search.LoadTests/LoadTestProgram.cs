@@ -14,9 +14,8 @@ internal static class LoadTestProgram
 {
     public static async Task<int> Main(string[] args)
     {
-        string k6Path = Environment.GetEnvironmentVariable(
-            "DPAX_K6_PATH"
-        ) ?? "k6";
+        string k6Path = Environment.GetEnvironmentVariable("DPAX_K6_PATH")
+            ?? "k6";
         var versionInfo = new ProcessStartInfo(k6Path)
         {
             RedirectStandardOutput = true,
@@ -38,28 +37,17 @@ internal static class LoadTestProgram
         var repository = new DirectoryInfo(AppContext.BaseDirectory);
         while (
             repository is not null
-            && !File.Exists(
-                Path.Combine(repository.FullName, "Dpax.slnx")
-            )
+            && !File.Exists(Path.Combine(repository.FullName, "Dpax.slnx"))
         )
             repository = repository.Parent;
         string repositoryRoot = repository?.FullName
             ?? throw new InvalidOperationException(
                 "Run this project from a checkout containing Dpax.slnx."
             );
-        int[] sizes = ReadNumbers(
-            "DPAX_LOAD_SIZES",
-            "1000,10000,50000",
-            100
-        );
+        int[] sizes = ReadNumbers("DPAX_LOAD_SIZES", "1000,10000,50000", 100);
         int[] users = ReadNumbers("DPAX_LOAD_USERS", "1,8,32", 1);
-        int seconds = ReadNumbers("DPAX_LOAD_SECONDS", "20", 5)
-            .Single();
-        int warmupSeconds = ReadNumbers(
-                "DPAX_LOAD_WARMUP_SECONDS",
-                "5",
-                1
-            )
+        int seconds = ReadNumbers("DPAX_LOAD_SECONDS", "20", 5).Single();
+        int warmupSeconds = ReadNumbers("DPAX_LOAD_WARMUP_SECONDS", "5", 1)
             .Single();
         string reportRoot = Path.GetFullPath(
             Path.Combine(
@@ -78,9 +66,7 @@ internal static class LoadTestProgram
             "packages,users,query,requests,failures,rps,mean_ms,p50_ms,p95_ms,p99_ms,max_ms"
                 + Environment.NewLine
         );
-        Console.WriteLine(
-            $"Reports and isolated databases: {reportRoot}"
-        );
+        Console.WriteLine($"Reports and isolated databases: {reportRoot}");
         await File.WriteAllTextAsync(
             Path.Combine(reportRoot, "run.json"),
             JsonSerializer.Serialize(
@@ -135,9 +121,7 @@ internal static class LoadTestProgram
             using var client = factory.CreateClient();
             client.Timeout = TimeSpan.FromSeconds(30);
 
-            await using (
-                var scope = factory.Services.CreateAsyncScope()
-            )
+            await using (var scope = factory.Services.CreateAsyncScope())
             {
                 var database =
                     scope.ServiceProvider.GetRequiredService<DpaxDbContext>();
@@ -162,12 +146,7 @@ internal static class LoadTestProgram
                     (size + 9) / 10,
                     Math.Min(20, (size + 9) / 10)
                 ),
-                new SearchCase(
-                    "no_match",
-                    "?q=missing-package&take=20",
-                    0,
-                    0
-                ),
+                new SearchCase("no_match", "?q=missing-package&take=20", 0, 0),
                 new SearchCase(
                     "deep_page",
                     $"?skip={size / 2}&take=20",
@@ -217,8 +196,7 @@ internal static class LoadTestProgram
                     );
                 startInfo.Environment["DPAX_LOAD_USERS"] =
                     concurrency.ToString();
-                startInfo.Environment["DPAX_LOAD_SECONDS"] =
-                    seconds.ToString();
+                startInfo.Environment["DPAX_LOAD_SECONDS"] = seconds.ToString();
                 startInfo.Environment["DPAX_LOAD_WARMUP_SECONDS"] =
                     warmupSeconds.ToString();
                 using var process = Process.Start(startInfo)
@@ -233,16 +211,12 @@ internal static class LoadTestProgram
                 );
                 if (File.Exists(summaryPath))
                 {
-                    var rows = await File.ReadAllLinesAsync(
-                        summaryPath
-                    );
+                    var rows = await File.ReadAllLinesAsync(summaryPath);
                     await File.AppendAllLinesAsync(
                         combinedReport,
                         rows.Skip(1)
                             .Where(row => row.Length > 0)
-                            .Select(row =>
-                                $"{size},{concurrency},{row}"
-                            )
+                            .Select(row => $"{size},{concurrency},{row}")
                     );
                 }
                 else
@@ -284,23 +258,14 @@ internal static class LoadTestProgram
             );
     }
 
-    private static int[] ReadNumbers(
-        string name,
-        string fallback,
-        int minimum
-    )
+    private static int[] ReadNumbers(string name, string fallback, int minimum)
     {
-        var numbers = (
-            Environment.GetEnvironmentVariable(name) ?? fallback
-        )
+        var numbers = (Environment.GetEnvironmentVariable(name) ?? fallback)
             .Split(',', StringSplitOptions.TrimEntries)
             .Select(int.Parse)
             .Distinct()
             .ToArray();
-        if (
-            numbers.Length == 0
-            || numbers.Any(number => number < minimum)
-        )
+        if (numbers.Length == 0 || numbers.Any(number => number < minimum))
             throw new ArgumentException(
                 $"{name} must contain integers greater than or equal to {minimum}."
             );

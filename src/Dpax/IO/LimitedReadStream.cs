@@ -1,10 +1,8 @@
 namespace Dpax.IO;
 
 // Leaves the source open: its lifetime belongs to the caller.
-internal sealed class LimitedReadStream(
-    Stream source,
-    long maximumBytes
-) : Stream
+internal sealed class LimitedReadStream(Stream source, long maximumBytes)
+    : Stream
 {
     private long _bytesRead;
 
@@ -23,9 +21,7 @@ internal sealed class LimitedReadStream(
 
     public override int Read(Span<byte> buffer)
     {
-        int read = source.Read(
-            buffer[..AllowedReadLength(buffer.Length)]
-        );
+        int read = source.Read(buffer[..AllowedReadLength(buffer.Length)]);
         CountBytes(read);
         return read;
     }
@@ -48,9 +44,7 @@ internal sealed class LimitedReadStream(
         int offset,
         int count,
         CancellationToken cancellationToken
-    ) =>
-        ReadAsync(buffer.AsMemory(offset, count), cancellationToken)
-            .AsTask();
+    ) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
 
     // Read at most one byte past the limit to distinguish an exact-sized input from an oversized one.
     private int AllowedReadLength(int requested) =>

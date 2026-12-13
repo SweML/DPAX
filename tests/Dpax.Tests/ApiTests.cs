@@ -51,10 +51,7 @@ public class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         );
         Assert.Contains(serviceIndex.Resources, resource =>
             resource.Type == "SearchQueryService"
-            && resource.Id.EndsWith(
-                "/v3/search",
-                StringComparison.Ordinal
-            )
+            && resource.Id.EndsWith("/v3/search", StringComparison.Ordinal)
         );
         Assert.All(
             new[]
@@ -75,10 +72,7 @@ public class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         );
         Assert.Contains(serviceIndex.Resources, resource =>
             resource.Type == "PackagePublish/2.0.0"
-            && resource.Id.EndsWith(
-                "/v3/package",
-                StringComparison.Ordinal
-            )
+            && resource.Id.EndsWith("/v3/package", StringComparison.Ordinal)
         );
     }
 }

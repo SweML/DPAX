@@ -31,18 +31,13 @@ public class PackageService(
             )
             .ExecuteUpdateAsync(
                 setters =>
-                    setters.SetProperty(
-                        version => version.IsListed,
-                        listed
-                    ),
+                    setters.SetProperty(version => version.IsListed, listed),
                 ct
             );
         return affected != 0;
     }
 
-    public async Task<
-        Result<PackageIdentity, PublishError>
-    > UploadPackageAsync(
+    public async Task<Result<PackageIdentity, PublishError>> UploadPackageAsync(
         Stream packageStream,
         CancellationToken cancellationToken = default
     )
@@ -101,8 +96,9 @@ public class PackageService(
                         packageSizeBytes,
                         cancellationToken
                     ),
-                Failure<InvalidPackage> failure =>
-                    new Failure<PublishError>(failure.Error),
+                Failure<InvalidPackage> failure => new Failure<PublishError>(
+                    failure.Error
+                ),
             };
         }
         finally
@@ -126,9 +122,7 @@ public class PackageService(
         // SQLite's write transaction serializes publishers, including creation of the package ID.
         // Start after receiving/validating the upload so a slow request does not hold a database lock.
         await using var transaction =
-            await database.Database.BeginTransactionAsync(
-                cancellationToken
-            );
+            await database.Database.BeginTransactionAsync(cancellationToken);
         var package = await database.Packages.SingleOrDefaultAsync(
             package => package.NormalizedId == normalizedId,
             cancellationToken

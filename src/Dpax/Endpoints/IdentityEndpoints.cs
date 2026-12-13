@@ -10,9 +10,7 @@ public static class IdentityEndpoints
         this IEndpointRouteBuilder endpoints
     )
     {
-        var group = endpoints
-            .MapGroup("/identity")
-            .WithTags("Identity");
+        var group = endpoints.MapGroup("/identity").WithTags("Identity");
 
         group.MapIdentityApi<IdentityUser>();
 
@@ -34,9 +32,7 @@ public static class IdentityEndpoints
             .MapGet("/me", (ClaimsPrincipal user) => TypedResults.Ok(
                     new
                     {
-                        id = user.FindFirstValue(
-                            ClaimTypes.NameIdentifier
-                        ),
+                        id = user.FindFirstValue(ClaimTypes.NameIdentifier),
                         email = user.FindFirstValue(ClaimTypes.Email),
                         userName = user.Identity?.Name,
                     }

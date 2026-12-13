@@ -9,6 +9,5 @@ public sealed class PackageOptions
     public long MaxManifestBytes { get; set; } = 1024 * 1024;
     public int MaxBoundaryLength { get; set; } = 128;
 
-    public long MaxRequestBytes =>
-        MaxPackageBytes + MultipartOverheadBytes;
+    public long MaxRequestBytes => MaxPackageBytes + MultipartOverheadBytes;
 }

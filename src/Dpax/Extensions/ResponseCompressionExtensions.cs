@@ -13,11 +13,10 @@ internal static class ResponseCompressionExtensions
         {
             var provider =
                 endpoint.ApplicationServices.GetRequiredService<IResponseCompressionProvider>();
-            endpoint.RequestDelegate =
-                new ResponseCompressionMiddleware(
-                    endpoint.RequestDelegate!,
-                    provider
-                ).Invoke;
+            endpoint.RequestDelegate = new ResponseCompressionMiddleware(
+                endpoint.RequestDelegate!,
+                provider
+            ).Invoke;
         });
 
         return group;

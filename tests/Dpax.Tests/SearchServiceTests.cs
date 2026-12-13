@@ -11,13 +11,10 @@ namespace Dpax.Tests;
 
 public sealed class SearchServiceTests : IAsyncLifetime
 {
-    private readonly SqliteConnection _connection = new(
-        "Data Source=:memory:"
-    );
+    private readonly SqliteConnection _connection = new("Data Source=:memory:");
     private readonly DpaxDbContext _database;
     private readonly SearchService _service;
-    private CancellationToken Ct =>
-        TestContext.Current.CancellationToken;
+    private CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public SearchServiceTests()
     {
@@ -58,10 +55,7 @@ public sealed class SearchServiceTests : IAsyncLifetime
         await _database.SaveChangesAsync(Ct);
 
         var response = await _service.SearchPackagesAsync(
-            new SearchRequestDto(
-                Q: " ExAmPlE ",
-                Prerelease: prerelease
-            ),
+            new SearchRequestDto(Q: " ExAmPlE ", Prerelease: prerelease),
             Ct
         );
 
@@ -69,10 +63,7 @@ public sealed class SearchServiceTests : IAsyncLifetime
         var result = Assert.Single(response.Data);
         Assert.Equal("Example", result.Id);
         Assert.Equal(expectedVersion, result.Version);
-        Assert.Equal(
-            $"Description {expectedVersion}",
-            result.Description
-        );
+        Assert.Equal($"Description {expectedVersion}", result.Description);
         Assert.Equal(new[] { "Alice", "Bob" }, result.Authors);
         Assert.Equal(100L, result.TotalDownloads);
     }
@@ -108,13 +99,12 @@ public sealed class SearchServiceTests : IAsyncLifetime
         string parameter
     )
     {
-        var error =
-            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
-                _service.SearchPackagesAsync(
-                    new SearchRequestDto(Skip: skip, Take: take),
-                    Ct
-                )
-            );
+        var error = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            _service.SearchPackagesAsync(
+                new SearchRequestDto(Skip: skip, Take: take),
+                Ct
+            )
+        );
 
         Assert.Equal(parameter, error.ParamName);
     }

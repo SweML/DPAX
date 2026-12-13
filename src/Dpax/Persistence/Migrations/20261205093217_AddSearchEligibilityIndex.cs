@@ -5,8 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Dpax.Persistence.Migrations;
 
 /// <inheritdoc />
-public partial class _20261205093217_AddSearchEligibilityIndex
-    : Migration
+public partial class _20261205093217_AddSearchEligibilityIndex : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

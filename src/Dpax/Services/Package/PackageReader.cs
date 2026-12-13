@@ -18,10 +18,7 @@ public static class PackageReader
             ZipArchiveMode.Read,
             leaveOpen: true
         );
-        using var manifestStream = FindManifest(
-                archive,
-                maximumManifestBytes
-            )
+        using var manifestStream = FindManifest(archive, maximumManifestBytes)
             .Open();
         using var limitedManifest = new LimitedReadStream(
             manifestStream,
@@ -51,10 +48,7 @@ public static class PackageReader
             ZipArchiveMode.Read,
             leaveOpen: true
         );
-        using var manifestStream = FindManifest(
-                archive,
-                maximumManifestBytes
-            )
+        using var manifestStream = FindManifest(archive, maximumManifestBytes)
             .Open();
         using var limitedManifest = new LimitedReadStream(
             manifestStream,
@@ -129,14 +123,13 @@ public static class PackageReader
                             ReadPackageTypes(metadata)
                         )
                     ),
-                Failure<InvalidPackage> failure =>
-                    new Failure<InvalidPackage>(failure.Error),
+                Failure<InvalidPackage> failure => new Failure<InvalidPackage>(
+                    failure.Error
+                ),
             };
 
             string? Value(string name) =>
-                metadata
-                    .Element(metadata.Name.Namespace + name)
-                    ?.Value.Trim();
+                metadata.Element(metadata.Name.Namespace + name)?.Value.Trim();
         }
         catch (Exception ex)
             when (ex
@@ -145,9 +138,7 @@ public static class PackageReader
                         or ReadLimitExceededException
             )
         {
-            return new Failure<InvalidPackage>(
-                new InvalidPackage(ex.Message)
-            );
+            return new Failure<InvalidPackage>(new InvalidPackage(ex.Message));
         }
     }
 
@@ -158,8 +149,7 @@ public static class PackageReader
             .Elements(ns + "packageTypes")
             .Elements(ns + "packageType")
             .Select(type =>
-                ((string?)type.Attribute("name"))?.Trim()
-                ?? string.Empty
+                ((string?)type.Attribute("name"))?.Trim() ?? string.Empty
             )
             .Where(name => name.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -172,24 +162,17 @@ public static class PackageReader
         long maximumManifestBytes
     )
     {
-        var manifest = ReadManifest(
-            packageStream,
-            maximumManifestBytes
-        );
+        var manifest = ReadManifest(packageStream, maximumManifestBytes);
 
         var root = manifest.Root
             ?? throw new InvalidDataException("Manifest is empty.");
 
         if (root.Name.LocalName != "package")
-            throw new InvalidDataException(
-                "Expected a package root element."
-            );
+            throw new InvalidDataException("Expected a package root element.");
 
         var ns = root.Name.Namespace;
 
-        var metadataElements = root.Elements(ns + "metadata")
-            .Take(2)
-            .ToArray();
+        var metadataElements = root.Elements(ns + "metadata").Take(2).ToArray();
         if (metadataElements.Length != 1)
             throw new InvalidDataException(
                 "Manifest must contain exactly one metadata element."
@@ -197,10 +180,7 @@ public static class PackageReader
 
         var metadata = metadataElements[0];
         var ids = metadata.Elements(ns + "id").Take(2).ToArray();
-        var versions = metadata
-            .Elements(ns + "version")
-            .Take(2)
-            .ToArray();
+        var versions = metadata.Elements(ns + "version").Take(2).ToArray();
         if (ids.Length != 1 || versions.Length != 1)
             throw new InvalidDataException(
                 "Manifest must contain exactly one package ID and version."
@@ -210,9 +190,7 @@ public static class PackageReader
         var version = versions[0].Value.Trim();
 
         if (string.IsNullOrWhiteSpace(id))
-            throw new InvalidDataException(
-                "Manifest is missing a package ID."
-            );
+            throw new InvalidDataException("Manifest is missing a package ID.");
 
         if (string.IsNullOrWhiteSpace(version))
             throw new InvalidDataException(

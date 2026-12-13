@@ -18,8 +18,7 @@ public sealed class PackageVersion
     public string[]? PackageTypes { get; set; } = ["Dependency"];
 
     public bool IsListed { get; set; } = true;
-    public DateTimeOffset PublishedAtUtc { get; set; } =
-        DateTimeOffset.UtcNow;
+    public DateTimeOffset PublishedAtUtc { get; set; } = DateTimeOffset.UtcNow;
     public long PackageSizeBytes { get; set; }
     public long DownloadCount { get; set; }
 }

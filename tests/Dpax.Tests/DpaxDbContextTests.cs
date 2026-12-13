@@ -20,10 +20,7 @@ public sealed class DpaxDbContextTests
         await using var database = CreateContext(connection);
         await database
             .GetService<IMigrator>()
-            .MigrateAsync(
-                database.Database.GetMigrations().First(),
-                ct
-            );
+            .MigrateAsync(database.Database.GetMigrations().First(), ct);
 
         var packageId = Guid.NewGuid();
         var versionId = Guid.NewGuid();
@@ -57,9 +54,7 @@ public sealed class DpaxDbContextTests
         database.ChangeTracker.Clear();
         Assert.Equal(
             4_000_000_000L,
-            (
-                await database.PackageVersions.SingleAsync(ct)
-            ).DownloadCount
+            (await database.PackageVersions.SingleAsync(ct)).DownloadCount
         );
     }
 
@@ -127,19 +122,11 @@ public sealed class DpaxDbContextTests
         await database.Database.MigrateAsync(ct);
 
         database.Packages.Add(
-            new Package
-            {
-                NormalizedId = "example",
-                DisplayId = "Example",
-            }
+            new Package { NormalizedId = "example", DisplayId = "Example" }
         );
         await database.SaveChangesAsync(ct);
         database.Packages.Add(
-            new Package
-            {
-                NormalizedId = "EXAMPLE",
-                DisplayId = "EXAMPLE",
-            }
+            new Package { NormalizedId = "EXAMPLE", DisplayId = "EXAMPLE" }
         );
 
         var error = await Assert.ThrowsAsync<DbUpdateException>(() =>
@@ -147,9 +134,7 @@ public sealed class DpaxDbContextTests
         );
         Assert.Equal(
             19,
-            Assert
-                .IsType<SqliteException>(error.InnerException)
-                .SqliteErrorCode
+            Assert.IsType<SqliteException>(error.InnerException).SqliteErrorCode
         );
     }
 
@@ -164,11 +149,7 @@ public sealed class DpaxDbContextTests
         await using var database = CreateContext(connection);
         await database.Database.MigrateAsync(ct);
 
-        var first = new Package
-        {
-            NormalizedId = "first",
-            DisplayId = "First",
-        };
+        var first = new Package { NormalizedId = "first", DisplayId = "First" };
         var second = new Package
         {
             NormalizedId = "second",
@@ -188,9 +169,7 @@ public sealed class DpaxDbContextTests
         );
         Assert.Equal(
             19,
-            Assert
-                .IsType<SqliteException>(error.InnerException)
-                .SqliteErrorCode
+            Assert.IsType<SqliteException>(error.InnerException).SqliteErrorCode
         );
     }
 
@@ -221,15 +200,11 @@ public sealed class DpaxDbContextTests
         );
         Assert.Equal(
             19,
-            Assert
-                .IsType<SqliteException>(error.InnerException)
-                .SqliteErrorCode
+            Assert.IsType<SqliteException>(error.InnerException).SqliteErrorCode
         );
     }
 
-    private static DpaxDbContext CreateContext(
-        SqliteConnection connection
-    ) =>
+    private static DpaxDbContext CreateContext(SqliteConnection connection) =>
         new(
             new DbContextOptionsBuilder<DpaxDbContext>()
                 .UseSqlite(connection)

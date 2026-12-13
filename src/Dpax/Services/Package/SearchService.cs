@@ -37,10 +37,7 @@ public class SearchService(
             searchRequestDto.Prerelease,
             searchRequestDto.SemVerLevel
         );
-        var candidatePackages = MatchingPackages(
-            query,
-            eligibleVersions
-        );
+        var candidatePackages = MatchingPackages(query, eligibleVersions);
 
         var (totalHits, page) = await PagePackagesAsync(
             candidatePackages,
@@ -103,10 +100,7 @@ public class SearchService(
                         .ToArray(),
                     TotalDownloads = package.TotalDownloads,
                     PackageTypes = (latest.Entry.PackageTypes ?? [])
-                        .Select(name => new PackageTypeDto
-                        {
-                            Name = name,
-                        })
+                        .Select(name => new PackageTypeDto { Name = name })
                         .ToArray(),
                     Authors = latest.Entry.Authors.Split(
                         [',', ';'],
@@ -134,11 +128,7 @@ public class SearchService(
             searchRequestDto.Prerelease
         );
 
-        return new SearchResponseDto
-        {
-            TotalHits = totalHits,
-            Data = data,
-        };
+        return new SearchResponseDto { TotalHits = totalHits, Data = data };
     }
 
     private static async Task<(
@@ -178,14 +168,11 @@ public class SearchService(
 
         // NuGet defines a package's type from its latest version after the other filters.
         await foreach (
-            var candidate in candidates
-                .AsAsyncEnumerable()
-                .WithCancellation(ct)
+            var candidate in candidates.AsAsyncEnumerable().WithCancellation(ct)
         )
         {
             var latest = candidate.Versions.MaxBy(
-                version =>
-                    NuGetVersion.Parse(version.NormalizedVersion),
+                version => NuGetVersion.Parse(version.NormalizedVersion),
                 VersionComparer.VersionRelease
             )!;
             if (
@@ -228,10 +215,7 @@ public class SearchService(
 
             var sorted = matches
                 .Select(NuGetVersion.Parse)
-                .OrderBy(
-                    version => version,
-                    VersionComparer.VersionRelease
-                )
+                .OrderBy(version => version, VersionComparer.VersionRelease)
                 .Select(version => version.ToFullString())
                 .ToArray();
             return new AutocompleteResponseDto(sorted);
@@ -251,8 +235,7 @@ public class SearchService(
         );
 
         return new AutocompleteResponseDto(
-            await page.Select(package => package.DisplayId)
-                .ToListAsync(ct),
+            await page.Select(package => package.DisplayId).ToListAsync(ct),
             total
         );
     }
@@ -265,8 +248,7 @@ public class SearchService(
         var versions = dbContext
             .PackageVersions.AsNoTracking()
             .Where(version =>
-                version.IsListed
-                && (prerelease || !version.IsPrerelease)
+                version.IsListed && (prerelease || !version.IsPrerelease)
             );
 
         if (
@@ -299,8 +281,6 @@ public class SearchService(
             );
         return string.IsNullOrEmpty(query)
             ? packages
-            : packages.Where(package =>
-                package.NormalizedId.Contains(query)
-            );
+            : packages.Where(package => package.NormalizedId.Contains(query));
     }
 }

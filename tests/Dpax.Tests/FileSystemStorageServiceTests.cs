@@ -15,9 +15,7 @@ public sealed class FileSystemStorageServiceTests : IDisposable
     {
         // Keep a parent sandbox so escaped object paths stay inside test-owned storage.
         _storageRoot = Directory
-            .CreateDirectory(
-                Path.Combine(_directory.FullName, "storage")
-            )
+            .CreateDirectory(Path.Combine(_directory.FullName, "storage"))
             .FullName;
         _storage = new FileSystemStorageService(
             NullLogger<FileSystemStorageService>.Instance,
@@ -42,9 +40,7 @@ public sealed class FileSystemStorageServiceTests : IDisposable
             TestContext.Current.CancellationToken
         );
 
-        Assert.False(
-            File.Exists(Path.Combine(_storageRoot, "upload.tmp"))
-        );
+        Assert.False(File.Exists(Path.Combine(_storageRoot, "upload.tmp")));
         Assert.Equal(
             contents,
             await File.ReadAllBytesAsync(
@@ -122,9 +118,7 @@ public sealed class FileSystemStorageServiceTests : IDisposable
         var ct = TestContext.Current.CancellationToken;
         byte[][] contents = Enumerable
             .Range(1, writerCount)
-            .Select(value =>
-                Enumerable.Repeat((byte)value, 1024).ToArray()
-            )
+            .Select(value => Enumerable.Repeat((byte)value, 1024).ToArray())
             .ToArray();
         string[] sources = Enumerable
             .Range(0, writerCount)
@@ -149,12 +143,7 @@ public sealed class FileSystemStorageServiceTests : IDisposable
                             NullLogger<FileSystemStorageService>.Instance,
                             _storageRoot
                         );
-                        if (
-                            !start.SignalAndWait(
-                                TimeSpan.FromSeconds(30),
-                                ct
-                            )
-                        )
+                        if (!start.SignalAndWait(TimeSpan.FromSeconds(30), ct))
                             throw new TimeoutException(
                                 "Concurrent rename writers did not reach the barrier."
                             );
@@ -179,9 +168,8 @@ public sealed class FileSystemStorageServiceTests : IDisposable
 
         var errors = await Task.WhenAll(attempts);
 
-        int winner = Assert.Single(
-            Enumerable.Range(0, writerCount),
-            index => errors[index] is null
+        int winner = Assert.Single(Enumerable.Range(0, writerCount), index =>
+            errors[index] is null
         );
         Assert.All(errors.Where(error => error is not null), error =>
             Assert.IsType<ObjectAlreadyExistsException>(error)
@@ -193,9 +181,7 @@ public sealed class FileSystemStorageServiceTests : IDisposable
                 ct
             )
         );
-        Assert.False(
-            File.Exists(Path.Combine(_storageRoot, sources[winner]))
-        );
+        Assert.False(File.Exists(Path.Combine(_storageRoot, sources[winner])));
         for (int index = 0; index < writerCount; index++)
         {
             if (index != winner)
@@ -207,10 +193,7 @@ public sealed class FileSystemStorageServiceTests : IDisposable
                     )
                 );
         }
-        Assert.Equal(
-            writerCount,
-            Directory.GetFiles(_storageRoot).Length
-        );
+        Assert.Equal(writerCount, Directory.GetFiles(_storageRoot).Length);
     }
 
     [Fact]
@@ -265,12 +248,8 @@ public sealed class FileSystemStorageServiceTests : IDisposable
             _storage.DeleteObjectAsync("upload.tmp", cancellation.Token)
         );
 
-        Assert.True(
-            File.Exists(Path.Combine(_storageRoot, "upload.tmp"))
-        );
-        Assert.False(
-            File.Exists(Path.Combine(_storageRoot, "package.nupkg"))
-        );
+        Assert.True(File.Exists(Path.Combine(_storageRoot, "upload.tmp")));
+        Assert.False(File.Exists(Path.Combine(_storageRoot, "package.nupkg")));
     }
 
     [Fact]
@@ -304,13 +283,9 @@ public sealed class FileSystemStorageServiceTests : IDisposable
             )
         );
 
-        Assert.True(
-            File.Exists(Path.Combine(_storageRoot, "upload.tmp"))
-        );
+        Assert.True(File.Exists(Path.Combine(_storageRoot, "upload.tmp")));
         Assert.False(
-            File.Exists(
-                Path.Combine(_directory.FullName, "outside.nupkg")
-            )
+            File.Exists(Path.Combine(_directory.FullName, "outside.nupkg"))
         );
     }
 
@@ -343,10 +318,7 @@ public sealed class FileSystemStorageServiceTests : IDisposable
 
         Assert.NotNull(stream);
         using var actual = new MemoryStream();
-        await stream.CopyToAsync(
-            actual,
-            TestContext.Current.CancellationToken
-        );
+        await stream.CopyToAsync(actual, TestContext.Current.CancellationToken);
         Assert.Equal(contents, actual.ToArray());
     }
 
@@ -442,9 +414,7 @@ public sealed class FileSystemStorageServiceTests : IDisposable
             )
         );
 
-        Assert.False(
-            File.Exists(Path.Combine(_storageRoot, "package.nupkg"))
-        );
+        Assert.False(File.Exists(Path.Combine(_storageRoot, "package.nupkg")));
         Assert.Empty(Directory.GetFiles(_storageRoot));
         await using var stored = await _storage.GetObjectAsync(
             "package.nupkg",
@@ -495,9 +465,7 @@ public sealed class FileSystemStorageServiceTests : IDisposable
         );
         byte[][] contents = Enumerable
             .Range(1, writerCount)
-            .Select(value =>
-                Enumerable.Repeat((byte)value, 1024).ToArray()
-            )
+            .Select(value => Enumerable.Repeat((byte)value, 1024).ToArray())
             .ToArray();
         var attempts = contents
             .Select(payload =>
@@ -532,9 +500,8 @@ public sealed class FileSystemStorageServiceTests : IDisposable
         start.SetResult();
         var errors = await Task.WhenAll(attempts);
 
-        int winner = Assert.Single(
-            Enumerable.Range(0, errors.Length),
-            index => errors[index] is null
+        int winner = Assert.Single(Enumerable.Range(0, errors.Length), index =>
+            errors[index] is null
         );
         Assert.All(errors.Where(error => error is not null), error =>
             Assert.IsType<ObjectAlreadyExistsException>(error)
@@ -550,10 +517,7 @@ public sealed class FileSystemStorageServiceTests : IDisposable
     [Fact]
     public async Task StoreObject_WithPathOutsideRoot_RejectsItWithoutCreatingAFile()
     {
-        string outsidePath = Path.Combine(
-            _directory.FullName,
-            "outside.nupkg"
-        );
+        string outsidePath = Path.Combine(_directory.FullName, "outside.nupkg");
         using var source = new MemoryStream(
             new byte[] { 1, 2, 3 },
             writable: false
@@ -577,10 +541,7 @@ public sealed class FileSystemStorageServiceTests : IDisposable
     [Fact]
     public async Task GetObject_WithPathOutsideRoot_RejectsItWithoutReturningItsContents()
     {
-        string outsidePath = Path.Combine(
-            _directory.FullName,
-            "outside.nupkg"
-        );
+        string outsidePath = Path.Combine(_directory.FullName, "outside.nupkg");
         await File.WriteAllBytesAsync(
             outsidePath,
             [1, 2, 3],
@@ -599,8 +560,7 @@ public sealed class FileSystemStorageServiceTests : IDisposable
     [Fact]
     public async Task StoreObject_WithNestedObjectPath_CreatesParentsAndStoresContents()
     {
-        const string objectPath =
-            "packages/example/1.0.0/example.nupkg";
+        const string objectPath = "packages/example/1.0.0/example.nupkg";
         byte[] contents = [1, 2, 3];
         using var source = new MemoryStream(contents, writable: false);
 
@@ -728,10 +688,7 @@ public sealed class FileSystemStorageServiceTests : IDisposable
     {
         var storage = new FileSystemStorageService(
             NullLogger<FileSystemStorageService>.Instance,
-            Path.GetRelativePath(
-                Environment.CurrentDirectory,
-                _storageRoot
-            )
+            Path.GetRelativePath(Environment.CurrentDirectory, _storageRoot)
         );
         byte[] contents = [1, 2, 3];
         using var source = new MemoryStream(contents, writable: false);
@@ -881,15 +838,13 @@ public sealed class FileSystemStorageServiceTests : IDisposable
                 cancellation.Token
             )
         );
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            async () =>
-            {
-                await using var stored = await _storage.GetObjectAsync(
-                    "package.nupkg",
-                    cancellation.Token
-                );
-            }
-        );
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            await using var stored = await _storage.GetObjectAsync(
+                "package.nupkg",
+                cancellation.Token
+            );
+        });
 
         Assert.Equal(0L, source.Position);
         Assert.Empty(Directory.GetFiles(_storageRoot));
@@ -918,9 +873,8 @@ public sealed class FileSystemStorageServiceTests : IDisposable
         finally
         {
             cancellation.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(
-                () =>
-                    upload
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                upload
             );
         }
 
@@ -970,19 +924,15 @@ public sealed class FileSystemStorageServiceTests : IDisposable
         public override bool CanRead => _prefix.CanRead;
         public override bool CanSeek => false;
         public override bool CanWrite => false;
-        public override long Length =>
-            throw new NotSupportedException();
+        public override long Length => throw new NotSupportedException();
         public override long Position
         {
             get => throw new NotSupportedException();
             set => throw new NotSupportedException();
         }
 
-        public override int Read(
-            byte[] buffer,
-            int offset,
-            int count
-        ) => Read(buffer.AsSpan(offset, count));
+        public override int Read(byte[] buffer, int offset, int count) =>
+            Read(buffer.AsSpan(offset, count));
 
         public override int Read(Span<byte> buffer)
         {
@@ -1003,8 +953,7 @@ public sealed class FileSystemStorageServiceTests : IDisposable
             return new ValueTask<int>(Read(buffer.Span));
         }
 
-        public override void Flush() =>
-            throw new NotSupportedException();
+        public override void Flush() => throw new NotSupportedException();
 
         public override long Seek(long offset, SeekOrigin origin) =>
             throw new NotSupportedException();
@@ -1012,11 +961,8 @@ public sealed class FileSystemStorageServiceTests : IDisposable
         public override void SetLength(long value) =>
             throw new NotSupportedException();
 
-        public override void Write(
-            byte[] buffer,
-            int offset,
-            int count
-        ) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) =>
+            throw new NotSupportedException();
 
         protected override void Dispose(bool disposing)
         {

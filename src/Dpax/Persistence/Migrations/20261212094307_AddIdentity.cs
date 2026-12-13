@@ -14,10 +14,7 @@ public partial class _20261212094307_AddIdentity : Migration
             name: "AspNetRoles",
             columns: table => new
             {
-                Id = table.Column<string>(
-                    type: "TEXT",
-                    nullable: false
-                ),
+                Id = table.Column<string>(type: "TEXT", nullable: false),
                 Name = table.Column<string>(
                     type: "TEXT",
                     maxLength: 256,
@@ -43,10 +40,7 @@ public partial class _20261212094307_AddIdentity : Migration
             name: "AspNetUsers",
             columns: table => new
             {
-                Id = table.Column<string>(
-                    type: "TEXT",
-                    nullable: false
-                ),
+                Id = table.Column<string>(type: "TEXT", nullable: false),
                 UserName = table.Column<string>(
                     type: "TEXT",
                     maxLength: 256,
@@ -121,18 +115,9 @@ public partial class _20261212094307_AddIdentity : Migration
                 Id = table
                     .Column<int>(type: "INTEGER", nullable: false)
                     .Annotation("Sqlite:Autoincrement", true),
-                RoleId = table.Column<string>(
-                    type: "TEXT",
-                    nullable: false
-                ),
-                ClaimType = table.Column<string>(
-                    type: "TEXT",
-                    nullable: true
-                ),
-                ClaimValue = table.Column<string>(
-                    type: "TEXT",
-                    nullable: true
-                ),
+                RoleId = table.Column<string>(type: "TEXT", nullable: false),
+                ClaimType = table.Column<string>(type: "TEXT", nullable: true),
+                ClaimValue = table.Column<string>(type: "TEXT", nullable: true),
             },
             constraints: table =>
             {
@@ -154,18 +139,9 @@ public partial class _20261212094307_AddIdentity : Migration
                 Id = table
                     .Column<int>(type: "INTEGER", nullable: false)
                     .Annotation("Sqlite:Autoincrement", true),
-                UserId = table.Column<string>(
-                    type: "TEXT",
-                    nullable: false
-                ),
-                ClaimType = table.Column<string>(
-                    type: "TEXT",
-                    nullable: true
-                ),
-                ClaimValue = table.Column<string>(
-                    type: "TEXT",
-                    nullable: true
-                ),
+                UserId = table.Column<string>(type: "TEXT", nullable: false),
+                ClaimType = table.Column<string>(type: "TEXT", nullable: true),
+                ClaimValue = table.Column<string>(type: "TEXT", nullable: true),
             },
             constraints: table =>
             {
@@ -196,10 +172,7 @@ public partial class _20261212094307_AddIdentity : Migration
                     type: "TEXT",
                     nullable: true
                 ),
-                UserId = table.Column<string>(
-                    type: "TEXT",
-                    nullable: false
-                ),
+                UserId = table.Column<string>(type: "TEXT", nullable: false),
             },
             constraints: table =>
             {
@@ -222,14 +195,8 @@ public partial class _20261212094307_AddIdentity : Migration
             name: "AspNetUserRoles",
             columns: table => new
             {
-                UserId = table.Column<string>(
-                    type: "TEXT",
-                    nullable: false
-                ),
-                RoleId = table.Column<string>(
-                    type: "TEXT",
-                    nullable: false
-                ),
+                UserId = table.Column<string>(type: "TEXT", nullable: false),
+                RoleId = table.Column<string>(type: "TEXT", nullable: false),
             },
             constraints: table =>
             {
@@ -259,22 +226,13 @@ public partial class _20261212094307_AddIdentity : Migration
             name: "AspNetUserTokens",
             columns: table => new
             {
-                UserId = table.Column<string>(
-                    type: "TEXT",
-                    nullable: false
-                ),
+                UserId = table.Column<string>(type: "TEXT", nullable: false),
                 LoginProvider = table.Column<string>(
                     type: "TEXT",
                     nullable: false
                 ),
-                Name = table.Column<string>(
-                    type: "TEXT",
-                    nullable: false
-                ),
-                Value = table.Column<string>(
-                    type: "TEXT",
-                    nullable: true
-                ),
+                Name = table.Column<string>(type: "TEXT", nullable: false),
+                Value = table.Column<string>(type: "TEXT", nullable: true),
             },
             constraints: table =>
             {

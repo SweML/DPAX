@@ -24,6 +24,5 @@ public sealed record SearchResultDto
 
     public IReadOnlyList<SearchVersionDto> Versions { get; init; } = [];
 
-    public IReadOnlyList<PackageTypeDto> PackageTypes { get; init; } =
-    [];
+    public IReadOnlyList<PackageTypeDto> PackageTypes { get; init; } = [];
 }

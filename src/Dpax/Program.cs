@@ -21,8 +21,7 @@ var app = builder.Build();
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
-    var database =
-        scope.ServiceProvider.GetRequiredService<DpaxDbContext>();
+    var database = scope.ServiceProvider.GetRequiredService<DpaxDbContext>();
     await database.Database.MigrateAsync();
 }
 

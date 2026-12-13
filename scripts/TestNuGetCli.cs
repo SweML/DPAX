@@ -7,10 +7,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 
 string root = Directory.GetCurrentDirectory();
-string serverDll = Path.Combine(
-    root,
-    "src/Dpax/bin/Release/net11.0/Dpax.dll"
-);
+string serverDll = Path.Combine(root, "src/Dpax/bin/Release/net11.0/Dpax.dll");
 if (!File.Exists(serverDll))
     throw new InvalidOperationException(
         "Run dotnet build src/Dpax -c Release from the repository root first."
@@ -36,12 +33,7 @@ File.WriteAllText(
     config,
     "<configuration><packageSources><clear /></packageSources></configuration>"
 );
-await RunDotnetAsync(
-    "restore",
-    "simplelib.csproj",
-    "--configfile",
-    config
-);
+await RunDotnetAsync("restore", "simplelib.csproj", "--configfile", config);
 await RunDotnetAsync(
     "pack",
     "simplelib.csproj",
@@ -52,10 +44,7 @@ await RunDotnetAsync(
     workspace
 );
 
-var serverStart = DotnetStartInfo(
-    Path.Combine(root, "src/Dpax"),
-    serverDll
-);
+var serverStart = DotnetStartInfo(Path.Combine(root, "src/Dpax"), serverDll);
 serverStart.RedirectStandardOutput = true;
 serverStart.Environment["ASPNETCORE_URLS"] = "http://127.0.0.1:0";
 serverStart.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
@@ -67,9 +56,8 @@ serverStart.Environment["Storage__RootPath"] = Path.Combine(
     "storage"
 );
 serverStart.Environment["Publishing__ApiKey"] = apiKey;
-serverStart.Environment[
-    "Logging__LogLevel__Microsoft.Hosting.Lifetime"
-] = "Information";
+serverStart.Environment["Logging__LogLevel__Microsoft.Hosting.Lifetime"] =
+    "Information";
 
 string logPath = Path.Combine(workspace, "server.log");
 using var log = new StreamWriter(logPath) { AutoFlush = true };
@@ -204,10 +192,7 @@ async Task VerifyFeedAsync(Uri address)
         </ItemGroup>
         """
     );
-    string restoreCache = Path.Combine(
-        workspace,
-        "transitive-packages"
-    );
+    string restoreCache = Path.Combine(workspace, "transitive-packages");
     await RunDotnetAsync(
         "restore",
         consumer,
@@ -218,9 +203,7 @@ async Task VerifyFeedAsync(Uri address)
         "--no-http-cache",
         "-p:NuGetAudit=false"
     );
-    byte[] original = File.ReadAllBytes(
-        Path.Combine(workspace, archive)
-    );
+    byte[] original = File.ReadAllBytes(Path.Combine(workspace, archive));
     byte[] restored = File.ReadAllBytes(
         Path.Combine(
             restoreCache,
@@ -249,9 +232,7 @@ async Task VerifyFeedAsync(Uri address)
 string WriteProject(string name, string body)
 {
     string path = Path.Combine(
-        Directory
-            .CreateDirectory(Path.Combine(workspace, name))
-            .FullName,
+        Directory.CreateDirectory(Path.Combine(workspace, name)).FullName,
         name + ".csproj"
     );
     File.WriteAllText(
@@ -269,10 +250,7 @@ async Task RunDotnetAsync(params string[] arguments)
         workspace,
         "http-cache"
     );
-    start.Environment["NUGET_PACKAGES"] = Path.Combine(
-        workspace,
-        "packages"
-    );
+    start.Environment["NUGET_PACKAGES"] = Path.Combine(workspace, "packages");
     start.Environment.Remove("NuGetPackageSourceCredentials_Dpax");
     start.Environment.Remove("NUGET_API_KEY");
     if (arguments is ["nuget", "push", ..])
@@ -283,9 +261,7 @@ async Task RunDotnetAsync(params string[] arguments)
         start.ArgumentList.Add(apiKey);
     }
     using var process = Process.Start(start)!;
-    using var timeout = new CancellationTokenSource(
-        TimeSpan.FromMinutes(2)
-    );
+    using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
     try
     {
         await process.WaitForExitAsync(timeout.Token);
@@ -294,8 +270,7 @@ async Task RunDotnetAsync(params string[] arguments)
                 $"dotnet {arguments[0]} exited with code {process.ExitCode}."
             );
     }
-    catch (OperationCanceledException)
-        when (timeout.IsCancellationRequested)
+    catch (OperationCanceledException) when (timeout.IsCancellationRequested)
     {
         StopProcess(process);
         throw new TimeoutException(

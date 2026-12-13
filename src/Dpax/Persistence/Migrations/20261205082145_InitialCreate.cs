@@ -38,14 +38,8 @@ public partial class _20261205082145_InitialCreate : Migration
             columns: table => new
             {
                 Id = table.Column<Guid>(type: "TEXT", nullable: false),
-                PackageId = table.Column<Guid>(
-                    type: "TEXT",
-                    nullable: false
-                ),
-                Version = table.Column<string>(
-                    type: "TEXT",
-                    nullable: false
-                ),
+                PackageId = table.Column<Guid>(type: "TEXT", nullable: false),
+                Version = table.Column<string>(type: "TEXT", nullable: false),
                 NormalizedVersion = table.Column<string>(
                     type: "TEXT",
                     maxLength: 255,
@@ -56,30 +50,15 @@ public partial class _20261205082145_InitialCreate : Migration
                     type: "INTEGER",
                     nullable: false
                 ),
-                Authors = table.Column<string>(
-                    type: "TEXT",
-                    nullable: false
-                ),
+                Authors = table.Column<string>(type: "TEXT", nullable: false),
                 Description = table.Column<string>(
                     type: "TEXT",
                     nullable: false
                 ),
-                Title = table.Column<string>(
-                    type: "TEXT",
-                    nullable: true
-                ),
-                Tags = table.Column<string>(
-                    type: "TEXT",
-                    nullable: true
-                ),
-                ProjectUrl = table.Column<string>(
-                    type: "TEXT",
-                    nullable: true
-                ),
-                IsListed = table.Column<bool>(
-                    type: "INTEGER",
-                    nullable: false
-                ),
+                Title = table.Column<string>(type: "TEXT", nullable: true),
+                Tags = table.Column<string>(type: "TEXT", nullable: true),
+                ProjectUrl = table.Column<string>(type: "TEXT", nullable: true),
+                IsListed = table.Column<bool>(type: "INTEGER", nullable: false),
                 PublishedAtUtc = table.Column<long>(
                     type: "INTEGER",
                     nullable: false

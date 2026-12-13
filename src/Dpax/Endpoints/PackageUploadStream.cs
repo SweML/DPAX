@@ -62,9 +62,7 @@ internal sealed class PackageUploadStream(Stream body) : Stream
         int offset,
         int count,
         CancellationToken cancellationToken
-    ) =>
-        ReadAsync(buffer.AsMemory(offset, count), cancellationToken)
-            .AsTask();
+    ) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
 
     public override void Flush() => throw new NotSupportedException();
 

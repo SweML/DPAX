@@ -44,8 +44,7 @@ public class FileSystemStorageService(
                     Access = FileAccess.Read,
                     Share = FileShare.Read,
                     Options =
-                        FileOptions.Asynchronous
-                        | FileOptions.SequentialScan,
+                        FileOptions.Asynchronous | FileOptions.SequentialScan,
                 }
             );
             return Task.FromResult<Stream?>(stream);
@@ -168,10 +167,7 @@ public class FileSystemStorageService(
                     File.Delete(temporaryPath);
                 }
                 catch (Exception ex)
-                    when (ex
-                            is IOException
-                                or UnauthorizedAccessException
-                    )
+                    when (ex is IOException or UnauthorizedAccessException)
                 {
                     logger.LogWarning(
                         ex,

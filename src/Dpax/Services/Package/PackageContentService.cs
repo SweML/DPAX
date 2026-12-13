@@ -26,10 +26,7 @@ public sealed class PackageContentService(
             ? null
             : new PackageVersionsDto(
                 versions
-                    .OrderBy(
-                        NuGetVersion.Parse,
-                        VersionComparer.VersionRelease
-                    )
+                    .OrderBy(NuGetVersion.Parse, VersionComparer.VersionRelease)
                     .ToArray()
             );
     }
@@ -66,19 +63,14 @@ public sealed class PackageContentService(
         if (versionId is null)
             return null;
 
-        var stream = await storage.GetObjectAsync(
-            identity.StoragePath,
-            ct
-        );
+        var stream = await storage.GetObjectAsync(identity.StoragePath, ct);
         if (stream is null || !countDownload)
             return stream;
 
         try
         {
             await database
-                .PackageVersions.Where(entry =>
-                    entry.Id == versionId.Value
-                )
+                .PackageVersions.Where(entry => entry.Id == versionId.Value)
                 .ExecuteUpdateAsync(
                     setters =>
                         setters.SetProperty(
@@ -101,9 +93,7 @@ public sealed class PackageContentService(
         string normalizedId = id.ToLowerInvariant();
         return database
             .PackageVersions.AsNoTracking()
-            .Where(version =>
-                version.Package.NormalizedId == normalizedId
-            );
+            .Where(version => version.Package.NormalizedId == normalizedId);
     }
 
     private Task<Guid?> FindVersionIdAsync(
@@ -111,9 +101,7 @@ public sealed class PackageContentService(
         CancellationToken ct
     ) =>
         VersionsFor(identity.Id)
-            .Where(version =>
-                version.NormalizedVersion == identity.Version
-            )
+            .Where(version => version.NormalizedVersion == identity.Version)
             .Select(version => (Guid?)version.Id)
             .SingleOrDefaultAsync(ct);
 }

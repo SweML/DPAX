@@ -21,25 +21,18 @@ public sealed class PackageRegistrationService(DpaxDbContext database)
 
         var sorted = versions
             .OrderBy(
-                version =>
-                    NuGetVersion.Parse(version.NormalizedVersion),
+                version => NuGetVersion.Parse(version.NormalizedVersion),
                 VersionComparer.VersionRelease
             )
             .ToArray();
         var page = new RegistrationPageDto(
-            registrationBaseUrl
-                + id.ToLowerInvariant()
-                + "/index.json#page",
+            registrationBaseUrl + id.ToLowerInvariant() + "/index.json#page",
             sorted.Length,
             sorted[0].NormalizedVersion,
             sorted[^1].NormalizedVersion,
             [
                 .. sorted.Select(version =>
-                    CreateLeaf(
-                        version,
-                        registrationBaseUrl,
-                        contentBaseUrl
-                    )
+                    CreateLeaf(version, registrationBaseUrl, contentBaseUrl)
                 ),
             ]
         );
@@ -55,8 +48,7 @@ public sealed class PackageRegistrationService(DpaxDbContext database)
     {
         var entry = await VersionsFor(identity.Id)
             .SingleOrDefaultAsync(
-                version =>
-                    version.NormalizedVersion == identity.Version,
+                version => version.NormalizedVersion == identity.Version,
                 ct
             );
         return entry is null
@@ -70,9 +62,7 @@ public sealed class PackageRegistrationService(DpaxDbContext database)
         return database
             .PackageVersions.AsNoTracking()
             .Include(version => version.Package)
-            .Where(version =>
-                version.Package.NormalizedId == normalizedId
-            );
+            .Where(version => version.Package.NormalizedId == normalizedId);
     }
 
     private static RegistrationLeafDto CreateLeaf(

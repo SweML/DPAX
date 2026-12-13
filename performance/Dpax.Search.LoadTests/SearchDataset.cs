@@ -5,10 +5,7 @@ namespace Dpax.Search.LoadTests;
 
 internal static class SearchDataset
 {
-    public static async Task SeedAsync(
-        DpaxDbContext database,
-        int packageCount
-    )
+    public static async Task SeedAsync(DpaxDbContext database, int packageCount)
     {
         string[] versions =
         [
@@ -43,8 +40,7 @@ internal static class SearchDataset
                                         + new string('x', 256),
                                     Title = id,
                                     Tags = "benchmark testing search",
-                                    ProjectUrl =
-                                        "https://example.com/packages",
+                                    ProjectUrl = "https://example.com/packages",
                                     PublishedAtUtc = new DateTimeOffset(
                                         2026,
                                         1,
@@ -55,8 +51,7 @@ internal static class SearchDataset
                                         TimeSpan.Zero
                                     ),
                                     PackageSizeBytes = 100_000,
-                                    DownloadCount =
-                                        index * 10L + versionIndex,
+                                    DownloadCount = index * 10L + versionIndex,
                                 }
                         )
                         .ToList(),
