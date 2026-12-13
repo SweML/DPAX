@@ -1,7 +1,6 @@
 using Dpax.Endpoints;
 using Dpax.Extensions;
 using Dpax.Persistence;
-using Dpax.Services;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
@@ -24,27 +23,26 @@ await using (var scope = app.Services.CreateAsyncScope())
 {
     var database = scope.ServiceProvider.GetRequiredService<DpaxDbContext>();
     await database.Database.MigrateAsync();
-    await scope
-        .ServiceProvider.GetRequiredService<PackageService>()
-        .BackfillPackageTypesAsync(default);
 }
 
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
     app.MapScalarApiReference();
+    app.UseMiddleware<IdentificationMiddleware>();
 }
 
 app.UseForwardedHeaders(
-    new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedProto }
+    new ForwardedHeadersOptions
+    {
+        ForwardedHeaders = ForwardedHeaders.XForwardedProto,
+    }
 );
 app.UsePathBase("/api");
 app.UseHttpsRedirection();
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
-
-app.UseMiddleware<IdentificationMiddleware>();
 
 app.MapNuGetEndpoints();
 app.MapIdentityEndpoints();

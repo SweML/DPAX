@@ -21,7 +21,11 @@ public partial class _20261205082145_InitialCreate : Migration
                     nullable: false,
                     collation: "NOCASE"
                 ),
-                DisplayId = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
+                DisplayId = table.Column<string>(
+                    type: "TEXT",
+                    maxLength: 100,
+                    nullable: false
+                ),
             },
             constraints: table =>
             {
@@ -42,15 +46,27 @@ public partial class _20261205082145_InitialCreate : Migration
                     nullable: false,
                     collation: "NOCASE"
                 ),
-                IsPrerelease = table.Column<bool>(type: "INTEGER", nullable: false),
+                IsPrerelease = table.Column<bool>(
+                    type: "INTEGER",
+                    nullable: false
+                ),
                 Authors = table.Column<string>(type: "TEXT", nullable: false),
-                Description = table.Column<string>(type: "TEXT", nullable: false),
+                Description = table.Column<string>(
+                    type: "TEXT",
+                    nullable: false
+                ),
                 Title = table.Column<string>(type: "TEXT", nullable: true),
                 Tags = table.Column<string>(type: "TEXT", nullable: true),
                 ProjectUrl = table.Column<string>(type: "TEXT", nullable: true),
                 IsListed = table.Column<bool>(type: "INTEGER", nullable: false),
-                PublishedAtUtc = table.Column<long>(type: "INTEGER", nullable: false),
-                PackageSizeBytes = table.Column<long>(type: "INTEGER", nullable: false),
+                PublishedAtUtc = table.Column<long>(
+                    type: "INTEGER",
+                    nullable: false
+                ),
+                PackageSizeBytes = table.Column<long>(
+                    type: "INTEGER",
+                    nullable: false
+                ),
             },
             constraints: table =>
             {

@@ -4,7 +4,9 @@ namespace Dpax.Extensions;
 
 internal static class ResponseCompressionExtensions
 {
-    internal static RouteGroupBuilder WithResponseCompression(this RouteGroupBuilder group)
+    internal static RouteGroupBuilder WithResponseCompression(
+        this RouteGroupBuilder group
+    )
     {
         // Wrap each handler after its request delegate has been built.
         ((IEndpointConventionBuilder)group).Finally(endpoint =>

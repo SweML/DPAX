@@ -1,7 +1,8 @@
 namespace Dpax.IO;
 
 // Leaves the source open: its lifetime belongs to the caller.
-internal sealed class LimitedReadStream(Stream source, long maximumBytes) : Stream
+internal sealed class LimitedReadStream(Stream source, long maximumBytes)
+    : Stream
 {
     private long _bytesRead;
 
@@ -58,9 +59,11 @@ internal sealed class LimitedReadStream(Stream source, long maximumBytes) : Stre
 
     public override void Flush() => throw new NotSupportedException();
 
-    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override long Seek(long offset, SeekOrigin origin) =>
+        throw new NotSupportedException();
 
-    public override void SetLength(long value) => throw new NotSupportedException();
+    public override void SetLength(long value) =>
+        throw new NotSupportedException();
 
     public override void Write(byte[] buffer, int offset, int count) =>
         throw new NotSupportedException();

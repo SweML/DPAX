@@ -6,7 +6,9 @@ namespace Dpax.Endpoints;
 
 public static class IdentityEndpoints
 {
-    public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder endpoints)
+    public static IEndpointRouteBuilder MapIdentityEndpoints(
+        this IEndpointRouteBuilder endpoints
+    )
     {
         var group = endpoints.MapGroup("/identity").WithTags("Identity");
 
@@ -15,7 +17,10 @@ public static class IdentityEndpoints
         group
             .MapPost(
                 "/logout",
-                async (SignInManager<IdentityUser> signInManager, [FromBody] object _) =>
+                async (
+                    SignInManager<IdentityUser> signInManager,
+                    [FromBody] object _
+                ) =>
                 {
                     await signInManager.SignOutAsync();
                     return TypedResults.NoContent();

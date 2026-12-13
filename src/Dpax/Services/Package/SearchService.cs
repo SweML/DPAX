@@ -7,7 +7,10 @@ using NuGet.Versioning;
 
 namespace Dpax.Services.Package;
 
-public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContext)
+public class SearchService(
+    ILogger<SearchService> logger,
+    DpaxDbContext dbContext
+)
 {
     private const int MaxPageSize = 1000;
 
@@ -49,8 +52,12 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
         {
             package.DisplayId,
             package.NormalizedId,
-            TotalDownloads = package.Versions.Sum(version => version.DownloadCount),
-            Versions = eligibleVersions.Where(version => version.PackageId == package.Id).ToList(),
+            TotalDownloads = package.Versions.Sum(version =>
+                version.DownloadCount
+            ),
+            Versions = eligibleVersions
+                .Where(version => version.PackageId == package.Id)
+                .ToList(),
         });
         var packages = await projection.ToListAsync(ct);
 
@@ -59,12 +66,19 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
             {
                 var versions = package
                     .Versions.Select(entry =>
-                        (Entry: entry, Version: NuGetVersion.Parse(entry.Version))
+                        (
+                            Entry: entry,
+                            Version: NuGetVersion.Parse(entry.Version)
+                        )
                     )
-                    .OrderBy(item => item.Version, VersionComparer.VersionRelease)
+                    .OrderBy(
+                        item => item.Version,
+                        VersionComparer.VersionRelease
+                    )
                     .ToArray();
                 var latest = versions[^1];
-                string registration = $"{registrationBaseUrl}{package.NormalizedId}/";
+                string registration =
+                    $"{registrationBaseUrl}{package.NormalizedId}/";
                 return new SearchResultDto
                 {
                     Id = package.DisplayId,
@@ -76,7 +90,10 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
                     Versions = versions
                         .Select(item => new SearchVersionDto
                         {
-                            Id = registration + item.Entry.NormalizedVersion + ".json",
+                            Id =
+                                registration
+                                + item.Entry.NormalizedVersion
+                                + ".json",
                             Version = item.Version.ToFullString(),
                             Downloads = item.Entry.DownloadCount,
                         })
@@ -87,11 +104,13 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
                         .ToArray(),
                     Authors = latest.Entry.Authors.Split(
                         [',', ';'],
-                        StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+                        StringSplitOptions.RemoveEmptyEntries
+                            | StringSplitOptions.TrimEntries
                     ),
                     Tags = (latest.Entry.Tags ?? string.Empty).Split(
                         [' ', ';', '\t', '\r', '\n'],
-                        StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+                        StringSplitOptions.RemoveEmptyEntries
+                            | StringSplitOptions.TrimEntries
                     ),
                 };
             })
@@ -127,7 +146,10 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
         var ordered = packages.OrderBy(package => package.NormalizedId);
         packageType = packageType?.Trim();
         if (string.IsNullOrEmpty(packageType))
-            return (await packages.CountAsync(ct), ordered.Skip(skip).Take(take));
+            return (
+                await packages.CountAsync(ct),
+                ordered.Skip(skip).Take(take)
+            );
 
         int totalHits = 0;
         var ids = new List<Guid>(take);
@@ -136,19 +158,28 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
             package.Id,
             Versions = eligibleVersions
                 .Where(version => version.PackageId == package.Id)
-                .Select(version => new { version.NormalizedVersion, version.PackageTypes })
+                .Select(version => new
+                {
+                    version.NormalizedVersion,
+                    version.PackageTypes,
+                })
                 .ToList(),
         });
 
         // NuGet defines a package's type from its latest version after the other filters.
-        await foreach (var candidate in candidates.AsAsyncEnumerable().WithCancellation(ct))
+        await foreach (
+            var candidate in candidates.AsAsyncEnumerable().WithCancellation(ct)
+        )
         {
             var latest = candidate.Versions.MaxBy(
                 version => NuGetVersion.Parse(version.NormalizedVersion),
                 VersionComparer.VersionRelease
             )!;
             if (
-                latest.PackageTypes?.Contains(packageType, StringComparer.OrdinalIgnoreCase) != true
+                latest.PackageTypes?.Contains(
+                    packageType,
+                    StringComparer.OrdinalIgnoreCase
+                ) != true
             )
                 continue;
 
@@ -158,7 +189,10 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
         }
 
         var pageIds = ids.ToArray();
-        return (totalHits, ordered.Where(package => pageIds.Contains(package.Id)));
+        return (
+            totalHits,
+            ordered.Where(package => pageIds.Contains(package.Id))
+        );
     }
 
     public async Task<AutocompleteResponseDto> AutocompleteAsync(
@@ -166,7 +200,10 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
         CancellationToken ct
     )
     {
-        var versions = EligibleVersions(request.Prerelease, request.SemVerLevel);
+        var versions = EligibleVersions(
+            request.Prerelease,
+            request.SemVerLevel
+        );
 
         if (!string.IsNullOrWhiteSpace(request.Id))
         {
@@ -184,7 +221,10 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
             return new AutocompleteResponseDto(sorted);
         }
 
-        var packages = MatchingPackages(request.Q?.Trim().ToLowerInvariant(), versions);
+        var packages = MatchingPackages(
+            request.Q?.Trim().ToLowerInvariant(),
+            versions
+        );
         var (total, page) = await PagePackagesAsync(
             packages,
             versions,
@@ -200,13 +240,21 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
         );
     }
 
-    private IQueryable<PackageVersion> EligibleVersions(bool prerelease, string? semVerLevel)
+    private IQueryable<PackageVersion> EligibleVersions(
+        bool prerelease,
+        string? semVerLevel
+    )
     {
         var versions = dbContext
             .PackageVersions.AsNoTracking()
-            .Where(version => version.IsListed && (prerelease || !version.IsPrerelease));
+            .Where(version =>
+                version.IsListed && (prerelease || !version.IsPrerelease)
+            );
 
-        if (NuGetVersion.TryParse(semVerLevel, out var level) && level >= new NuGetVersion(2, 0, 0))
+        if (
+            NuGetVersion.TryParse(semVerLevel, out var level)
+            && level >= new NuGetVersion(2, 0, 0)
+        )
             return versions;
 
         // Metadata or dot-separated prerelease labels require SemVer 2.
@@ -214,7 +262,9 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
             !version.Version.Contains("+")
             && (
                 !version.IsPrerelease
-                || !version.Version.Substring(version.Version.IndexOf("-") + 1).Contains(".")
+                || !version
+                    .Version.Substring(version.Version.IndexOf("-") + 1)
+                    .Contains(".")
             )
         );
     }
@@ -226,7 +276,9 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
     {
         var packages = dbContext
             .Packages.AsNoTracking()
-            .Where(package => versions.Any(version => version.PackageId == package.Id));
+            .Where(package =>
+                versions.Any(version => version.PackageId == package.Id)
+            );
         return string.IsNullOrEmpty(query)
             ? packages
             : packages.Where(package => package.NormalizedId.Contains(query));

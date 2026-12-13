@@ -2,8 +2,9 @@ using Dpax.Services.Package;
 
 namespace Dpax.Endpoints;
 
-internal sealed class PackageWriteAuthorizationFilter(PackageWriteAuthorizer authorizer)
-    : IEndpointFilter
+internal sealed class PackageWriteAuthorizationFilter(
+    PackageWriteAuthorizer authorizer
+) : IEndpointFilter
 {
     public ValueTask<object?> InvokeAsync(
         EndpointFilterInvocationContext context,

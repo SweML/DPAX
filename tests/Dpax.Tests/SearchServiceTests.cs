@@ -19,9 +19,14 @@ public sealed class SearchServiceTests : IAsyncLifetime
     public SearchServiceTests()
     {
         _database = new DpaxDbContext(
-            new DbContextOptionsBuilder<DpaxDbContext>().UseSqlite(_connection).Options
+            new DbContextOptionsBuilder<DpaxDbContext>()
+                .UseSqlite(_connection)
+                .Options
         );
-        _service = new SearchService(NullLogger<SearchService>.Instance, _database);
+        _service = new SearchService(
+            NullLogger<SearchService>.Instance,
+            _database
+        );
     }
 
     public async ValueTask InitializeAsync()
@@ -67,7 +72,9 @@ public sealed class SearchServiceTests : IAsyncLifetime
     public async Task Search_CapsPageSizeAndPreservesTotalHits()
     {
         _database.Packages.AddRange(
-            Enumerable.Range(0, 1002).Select(index => CreatePackage($"Example{index:D4}"))
+            Enumerable
+                .Range(0, 1002)
+                .Select(index => CreatePackage($"Example{index:D4}"))
         );
         await _database.SaveChangesAsync(Ct);
 
@@ -86,10 +93,17 @@ public sealed class SearchServiceTests : IAsyncLifetime
     [InlineData(-1, 20, "Skip")]
     [InlineData(0, 0, "Take")]
     [InlineData(0, -1, "Take")]
-    public async Task Search_InvalidPaging_RejectsDirectCalls(int skip, int take, string parameter)
+    public async Task Search_InvalidPaging_RejectsDirectCalls(
+        int skip,
+        int take,
+        string parameter
+    )
     {
         var error = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
-            _service.SearchPackagesAsync(new SearchRequestDto(Skip: skip, Take: take), Ct)
+            _service.SearchPackagesAsync(
+                new SearchRequestDto(Skip: skip, Take: take),
+                Ct
+            )
         );
 
         Assert.Equal(parameter, error.ParamName);
@@ -98,11 +112,15 @@ public sealed class SearchServiceTests : IAsyncLifetime
     [Fact]
     public async Task Search_WhenCancelled_PropagatesCancellation()
     {
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        using var cancellation =
+            CancellationTokenSource.CreateLinkedTokenSource(Ct);
         cancellation.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            _service.SearchPackagesAsync(new SearchRequestDto(), cancellation.Token)
+            _service.SearchPackagesAsync(
+                new SearchRequestDto(),
+                cancellation.Token
+            )
         );
     }
 
@@ -122,7 +140,10 @@ public sealed class SearchServiceTests : IAsyncLifetime
         new()
         {
             Version = version,
-            NormalizedVersion = NuGetVersion.Parse(version).ToNormalizedString().ToLowerInvariant(),
+            NormalizedVersion = NuGetVersion
+                .Parse(version)
+                .ToNormalizedString()
+                .ToLowerInvariant(),
             IsPrerelease = NuGetVersion.Parse(version).IsPrerelease,
             IsListed = listed,
             Authors = "Alice, Bob",

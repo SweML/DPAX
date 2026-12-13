@@ -17,7 +17,10 @@ public sealed class DpaxDbContext(DbContextOptions<DpaxDbContext> options)
         var packages = modelBuilder.Entity<Package>();
         packages.HasKey(package => package.Id);
         packages.Property(package => package.Id).ValueGeneratedNever();
-        packages.Property(package => package.NormalizedId).HasMaxLength(100).UseCollation("NOCASE");
+        packages
+            .Property(package => package.NormalizedId)
+            .HasMaxLength(100)
+            .UseCollation("NOCASE");
         packages.Property(package => package.DisplayId).HasMaxLength(100);
         packages.HasIndex(package => package.NormalizedId).IsUnique();
 
@@ -30,7 +33,11 @@ public sealed class DpaxDbContext(DbContextOptions<DpaxDbContext> options)
             .HasMaxLength(255)
             .UseCollation("NOCASE");
         versions
-            .HasIndex(version => new { version.PackageId, version.NormalizedVersion })
+            .HasIndex(version => new
+            {
+                version.PackageId,
+                version.NormalizedVersion,
+            })
             .IsUnique();
         // Search can check version eligibility using only this index.
         versions.HasIndex(version => new

@@ -11,9 +11,8 @@ namespace Dpax.Tests;
 
 public sealed class SearchTests : IDisposable
 {
-    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory(
-        "Dpax.Search.Tests."
-    );
+    private readonly DirectoryInfo _directory =
+        Directory.CreateTempSubdirectory("Dpax.Search.Tests.");
     private readonly WebApplicationFactory<Program> _factory;
     private readonly HttpClient _client;
     private CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -22,11 +21,15 @@ public sealed class SearchTests : IDisposable
     {
         var connectionString =
             $"Data Source={Path.Combine(_directory.FullName, "dpax.db")};Pooling=False";
-        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
-            builder.UseSetting("ConnectionStrings:Dpax", connectionString)
+        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(
+            builder =>
+                builder.UseSetting("ConnectionStrings:Dpax", connectionString)
         );
         _client = _factory.CreateClient(
-            new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") }
+            new WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri("https://localhost"),
+            }
         );
     }
 
@@ -41,7 +44,11 @@ public sealed class SearchTests : IDisposable
     )
     {
         await SeedAsync(
-            CreatePackage("Example.Mixed", ("1.0.0", true), ("2.0.0+build", true)),
+            CreatePackage(
+                "Example.Mixed",
+                ("1.0.0", true),
+                ("2.0.0+build", true)
+            ),
             CreatePackage("Example.Preview", ("3.0.0-beta.1", true))
         );
 
@@ -63,14 +70,23 @@ public sealed class SearchTests : IDisposable
         package.Versions.First().DownloadCount = 32;
         await SeedAsync(package);
 
-        var result = Assert.Single((await SearchAsync("?semVerLevel=2.0.0")).Data);
-        const string registration = "https://localhost/v3/registration/example/";
+        var result = Assert.Single(
+            (await SearchAsync("?semVerLevel=2.0.0")).Data
+        );
+        const string registration =
+            "https://localhost/v3/registration/example/";
         Assert.Equal(registration + "index.json", result.Registration);
-        Assert.Equal(["1.9.0", "1.10.0+build"], result.Versions.Select(version => version.Version));
+        Assert.Equal(
+            ["1.9.0", "1.10.0+build"],
+            result.Versions.Select(version => version.Version)
+        );
         Assert.Equal(registration + "1.10.0.json", result.Versions[1].Id);
         Assert.Equal(32L, result.Versions[1].Downloads);
 
-        using var request = new HttpRequestMessage(HttpMethod.Head, "/v3/search");
+        using var request = new HttpRequestMessage(
+            HttpMethod.Head,
+            "/v3/search"
+        );
         using var response = await _client.SendAsync(request, Ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Empty(await response.Content.ReadAsByteArrayAsync(Ct));
@@ -97,7 +113,9 @@ public sealed class SearchTests : IDisposable
         Assert.Equal(2, stable.TotalHits);
         Assert.Equal("Second.Tool", Assert.Single(stable.Data).Id);
 
-        var preview = await SearchAsync("?packageType=dotnettool&prerelease=true");
+        var preview = await SearchAsync(
+            "?packageType=dotnettool&prerelease=true"
+        );
         Assert.Equal(3, preview.TotalHits);
         Assert.Equal("3.0.0-beta", preview.Data[0].Version);
         Assert.Equal(
@@ -114,7 +132,9 @@ public sealed class SearchTests : IDisposable
     [InlineData("")]
     [InlineData("?q=")]
     [InlineData("?q=%20%20")]
-    public async Task Search_WithoutQuery_BrowsesListedPackages(string parameters)
+    public async Task Search_WithoutQuery_BrowsesListedPackages(
+        string parameters
+    )
     {
         await SeedAsync(
             CreatePackage("Example", ("1.0.0", true)),
@@ -180,7 +200,10 @@ public sealed class SearchTests : IDisposable
     [Theory]
     [InlineData(1, "Beta")]
     [InlineData(10, null)]
-    public async Task Search_PagesPackagesAndCountsAllMatches(int skip, string? expectedId)
+    public async Task Search_PagesPackagesAndCountsAllMatches(
+        int skip,
+        string? expectedId
+    )
     {
         await SeedAsync(
             CreatePackage("Gamma", ("1.0.0", true)),
@@ -200,7 +223,9 @@ public sealed class SearchTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Search_TotalDownloads_IncludesAllVersionsRegardlessOfFilters(bool prerelease)
+    public async Task Search_TotalDownloads_IncludesAllVersionsRegardlessOfFilters(
+        bool prerelease
+    )
     {
         var package = CreatePackage(
             "Example",
@@ -227,7 +252,10 @@ public sealed class SearchTests : IDisposable
     [InlineData("?take=-1")]
     public async Task Search_InvalidPaging_ReturnsBadRequest(string parameters)
     {
-        using var response = await _client.GetAsync("/v3/search" + parameters, Ct);
+        using var response = await _client.GetAsync(
+            "/v3/search" + parameters,
+            Ct
+        );
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -237,7 +265,10 @@ public sealed class SearchTests : IDisposable
     [InlineData("&prerelease=true", 3)]
     [InlineData("&semVerLevel=2.0.0", 3)]
     [InlineData("&prerelease=true&semVerLevel=2.0.0", 5)]
-    public async Task Autocomplete_MatchesAndPagesIds(string options, int totalHits)
+    public async Task Autocomplete_MatchesAndPagesIds(
+        string options,
+        int totalHits
+    )
     {
         await SeedAsync(
             CreatePackage("Example.A", ("1.0.0", true), ("2.0.0", true)),
@@ -261,10 +292,21 @@ public sealed class SearchTests : IDisposable
     [Theory]
     [InlineData("", new[] { "1.9.0", "1.10.0" })]
     [InlineData("&prerelease=true", new[] { "1.9.0", "1.10.0", "2.0.0-beta" })]
-    [InlineData("&semVerLevel=2.0.0", new[] { "1.9.0", "1.10.0", "4.0.0+build" })]
+    [InlineData(
+        "&semVerLevel=2.0.0",
+        new[] { "1.9.0", "1.10.0", "4.0.0+build" }
+    )]
     [InlineData(
         "&prerelease=true&semVerLevel=2.0.0",
-        new[] { "1.9.0", "1.10.0", "2.0.0-beta", "3.0.0-beta.2", "3.0.0-beta.10", "4.0.0+build" }
+        new[]
+        {
+            "1.9.0",
+            "1.10.0",
+            "2.0.0-beta",
+            "3.0.0-beta.2",
+            "3.0.0-beta.10",
+            "4.0.0+build",
+        }
     )]
     public async Task Autocomplete_ReturnsListedVersionsInVersionOrder(
         string options,
@@ -286,18 +328,29 @@ public sealed class SearchTests : IDisposable
         );
 
         using var result = JsonDocument.Parse(
-            await _client.GetStringAsync("/v3/autocomplete?id=EXAMPLE" + options, Ct)
+            await _client.GetStringAsync(
+                "/v3/autocomplete?id=EXAMPLE" + options,
+                Ct
+            )
         );
         Assert.False(result.RootElement.TryGetProperty("totalHits", out _));
-        Assert.Equal(expected, result.RootElement.GetProperty("data").Deserialize<string[]>());
+        Assert.Equal(
+            expected,
+            result.RootElement.GetProperty("data").Deserialize<string[]>()
+        );
     }
 
     [Theory]
     [InlineData("?skip=-1")]
     [InlineData("?take=0")]
-    public async Task Autocomplete_InvalidPaging_ReturnsBadRequest(string options)
+    public async Task Autocomplete_InvalidPaging_ReturnsBadRequest(
+        string options
+    )
     {
-        using var response = await _client.GetAsync("/v3/autocomplete" + options, Ct);
+        using var response = await _client.GetAsync(
+            "/v3/autocomplete" + options,
+            Ct
+        );
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
@@ -308,7 +361,11 @@ public sealed class SearchTests : IDisposable
         first.Versions.Single().PackageTypes = ["DotnetTool"];
         var second = CreatePackage("Second.Tool", ("1.0.0", true));
         second.Versions.Single().PackageTypes = ["DotnetTool", "Custom"];
-        await SeedAsync(CreatePackage("Dependency", ("1.0.0", true)), first, second);
+        await SeedAsync(
+            CreatePackage("Dependency", ("1.0.0", true)),
+            first,
+            second
+        );
 
         var result = await _client.GetFromJsonAsync<AutocompleteResponseDto>(
             "/v3/autocomplete?packageType=dotnettool&skip=1&take=1",
@@ -328,9 +385,13 @@ public sealed class SearchTests : IDisposable
 
     private async Task<SearchResponseDto> SearchAsync(string parameters)
     {
-        using var response = await _client.GetAsync("/v3/search" + parameters, Ct);
+        using var response = await _client.GetAsync(
+            "/v3/search" + parameters,
+            Ct
+        );
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var result = await response.Content.ReadFromJsonAsync<SearchResponseDto>(Ct);
+        var result =
+            await response.Content.ReadFromJsonAsync<SearchResponseDto>(Ct);
         Assert.NotNull(result);
         return result;
     }
@@ -338,7 +399,8 @@ public sealed class SearchTests : IDisposable
     private async Task SeedAsync(params Package[] packages)
     {
         await using var scope = _factory.Services.CreateAsyncScope();
-        var database = scope.ServiceProvider.GetRequiredService<DpaxDbContext>();
+        var database =
+            scope.ServiceProvider.GetRequiredService<DpaxDbContext>();
         database.Packages.AddRange(packages);
         await database.SaveChangesAsync(Ct);
     }
@@ -359,7 +421,9 @@ public sealed class SearchTests : IDisposable
                         .Parse(version.Version)
                         .ToNormalizedString()
                         .ToLowerInvariant(),
-                    IsPrerelease = NuGetVersion.Parse(version.Version).IsPrerelease,
+                    IsPrerelease = NuGetVersion
+                        .Parse(version.Version)
+                        .IsPrerelease,
                     IsListed = version.Listed,
                     Authors = "Alice, Bob",
                     Description = $"Description {version.Version}",

@@ -8,20 +8,42 @@ internal static class PackageReadEndpoints
 {
     internal const string RegistrationPath = "/v3/registration/";
     private const string ContentPath = "/v3/flatcontainer/";
-    private static readonly string[] ReadMethods = [HttpMethods.Get, HttpMethods.Head];
+    private static readonly string[] ReadMethods =
+    [
+        HttpMethods.Get,
+        HttpMethods.Head,
+    ];
 
     internal static void Map(RouteGroupBuilder group)
     {
         var registration = group
             .MapGroup("/registration")
-            .WithMetadata(new NuGetResourceMetadata("RegistrationsBaseUrl/3.6.0", RegistrationPath))
+            .WithMetadata(
+                new NuGetResourceMetadata(
+                    "RegistrationsBaseUrl/3.6.0",
+                    RegistrationPath
+                )
+            )
             .WithResponseCompression();
-        registration.MapMethods("/{id}/index.json", ReadMethods, RegistrationIndex);
-        registration.MapMethods("/{id}/{version}.json", ReadMethods, RegistrationLeaf);
+        registration.MapMethods(
+            "/{id}/index.json",
+            ReadMethods,
+            RegistrationIndex
+        );
+        registration.MapMethods(
+            "/{id}/{version}.json",
+            ReadMethods,
+            RegistrationLeaf
+        );
 
         var content = group
             .MapGroup("/flatcontainer")
-            .WithMetadata(new NuGetResourceMetadata("PackageBaseAddress/3.0.0", ContentPath));
+            .WithMetadata(
+                new NuGetResourceMetadata(
+                    "PackageBaseAddress/3.0.0",
+                    ContentPath
+                )
+            );
         content.MapMethods("/{id}/index.json", ReadMethods, Versions);
         content.MapMethods("/{id}/{version}/{fileName}", ReadMethods, Download);
     }
@@ -51,7 +73,10 @@ internal static class PackageReadEndpoints
         CancellationToken ct
     )
     {
-        if (PackageIdentityValidator.Validate(id, version) is not Success<PackageIdentity> valid)
+        if (
+            PackageIdentityValidator.Validate(id, version)
+            is not Success<PackageIdentity> valid
+        )
             return TypedResults.NotFound();
 
         var baseUrl = http.HostUrl();
@@ -71,7 +96,9 @@ internal static class PackageReadEndpoints
     )
     {
         var versions = await service.GetVersionsAsync(id, ct);
-        return versions is null ? TypedResults.NotFound() : TypedResults.Ok(versions);
+        return versions is null
+            ? TypedResults.NotFound()
+            : TypedResults.Ok(versions);
     }
 
     private static async Task<IResult> Download(
@@ -83,12 +110,20 @@ internal static class PackageReadEndpoints
         CancellationToken ct
     )
     {
-        if (PackageIdentityValidator.Validate(id, version) is not Success<PackageIdentity> valid)
+        if (
+            PackageIdentityValidator.Validate(id, version)
+            is not Success<PackageIdentity> valid
+        )
             return TypedResults.NotFound();
 
         var identity = valid.Value;
         var normalizedId = identity.Id.ToLowerInvariant();
-        if (fileName.Equals(normalizedId + ".nuspec", StringComparison.OrdinalIgnoreCase))
+        if (
+            fileName.Equals(
+                normalizedId + ".nuspec",
+                StringComparison.OrdinalIgnoreCase
+            )
+        )
         {
             var manifest = await service.GetManifestAsync(identity, ct);
             return manifest is null

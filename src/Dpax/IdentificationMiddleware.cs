@@ -1,4 +1,6 @@
-internal class IdentificationMiddleware(ILogger<IdentificationMiddleware> logger) : IMiddleware
+internal class IdentificationMiddleware(
+    ILogger<IdentificationMiddleware> logger
+) : IMiddleware
 {
     public async Task InvokeAsync(HttpContext context, RequestDelegate next)
     {

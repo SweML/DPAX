@@ -30,9 +30,11 @@ public sealed class PackageRegistrationService(DpaxDbContext database)
             sorted.Length,
             sorted[0].NormalizedVersion,
             sorted[^1].NormalizedVersion,
-            sorted
-                .Select(version => CreateLeaf(version, registrationBaseUrl, contentBaseUrl))
-                .ToArray()
+            [
+                .. sorted.Select(version =>
+                    CreateLeaf(version, registrationBaseUrl, contentBaseUrl)
+                ),
+            ]
         );
         return new RegistrationIndexDto(1, [page]);
     }
@@ -45,8 +47,13 @@ public sealed class PackageRegistrationService(DpaxDbContext database)
     )
     {
         var entry = await VersionsFor(identity.Id)
-            .SingleOrDefaultAsync(version => version.NormalizedVersion == identity.Version, ct);
-        return entry is null ? null : CreateLeaf(entry, registrationBaseUrl, contentBaseUrl);
+            .SingleOrDefaultAsync(
+                version => version.NormalizedVersion == identity.Version,
+                ct
+            );
+        return entry is null
+            ? null
+            : CreateLeaf(entry, registrationBaseUrl, contentBaseUrl);
     }
 
     private IQueryable<PackageVersion> VersionsFor(string id)

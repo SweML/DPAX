@@ -6,9 +6,8 @@ namespace Dpax.Tests;
 public sealed class FileSystemStorageServiceTests : IDisposable
 {
     // xUnit creates a new class instance for each test, keeping filesystem state isolated.
-    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory(
-        "Dpax.Storage.Tests."
-    );
+    private readonly DirectoryInfo _directory =
+        Directory.CreateTempSubdirectory("Dpax.Storage.Tests.");
     private readonly string _storageRoot;
     private readonly FileSystemStorageService _storage;
 
@@ -45,7 +44,10 @@ public sealed class FileSystemStorageServiceTests : IDisposable
         Assert.Equal(
             contents,
             await File.ReadAllBytesAsync(
-                Path.Combine(_storageRoot, "packages/example/1.0.0/package.nupkg"),
+                Path.Combine(
+                    _storageRoot,
+                    "packages/example/1.0.0/package.nupkg"
+                ),
                 TestContext.Current.CancellationToken
             )
         );
@@ -148,7 +150,11 @@ public sealed class FileSystemStorageServiceTests : IDisposable
 
                         return Record.Exception(() =>
                             storage
-                                .RenameObjectAsync(sources[index], "package.nupkg", ct)
+                                .RenameObjectAsync(
+                                    sources[index],
+                                    "package.nupkg",
+                                    ct
+                                )
                                 .GetAwaiter()
                                 .GetResult()
                         );
@@ -170,7 +176,10 @@ public sealed class FileSystemStorageServiceTests : IDisposable
         );
         Assert.Equal(
             contents[winner],
-            await File.ReadAllBytesAsync(Path.Combine(_storageRoot, "package.nupkg"), ct)
+            await File.ReadAllBytesAsync(
+                Path.Combine(_storageRoot, "package.nupkg"),
+                ct
+            )
         );
         Assert.False(File.Exists(Path.Combine(_storageRoot, sources[winner])));
         for (int index = 0; index < writerCount; index++)
@@ -178,7 +187,10 @@ public sealed class FileSystemStorageServiceTests : IDisposable
             if (index != winner)
                 Assert.Equal(
                     contents[index],
-                    await File.ReadAllBytesAsync(Path.Combine(_storageRoot, sources[index]), ct)
+                    await File.ReadAllBytesAsync(
+                        Path.Combine(_storageRoot, sources[index]),
+                        ct
+                    )
                 );
         }
         Assert.Equal(writerCount, Directory.GetFiles(_storageRoot).Length);
@@ -194,8 +206,14 @@ public sealed class FileSystemStorageServiceTests : IDisposable
             TestContext.Current.CancellationToken
         );
 
-        await _storage.DeleteObjectAsync("upload.tmp", TestContext.Current.CancellationToken);
-        await _storage.DeleteObjectAsync("upload.tmp", TestContext.Current.CancellationToken);
+        await _storage.DeleteObjectAsync(
+            "upload.tmp",
+            TestContext.Current.CancellationToken
+        );
+        await _storage.DeleteObjectAsync(
+            "upload.tmp",
+            TestContext.Current.CancellationToken
+        );
         await _storage.DeleteObjectAsync(
             "missing/upload.tmp",
             TestContext.Current.CancellationToken
@@ -213,13 +231,18 @@ public sealed class FileSystemStorageServiceTests : IDisposable
             source,
             TestContext.Current.CancellationToken
         );
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(
-            TestContext.Current.CancellationToken
-        );
+        using var cancellation =
+            CancellationTokenSource.CreateLinkedTokenSource(
+                TestContext.Current.CancellationToken
+            );
         cancellation.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            _storage.RenameObjectAsync("upload.tmp", "package.nupkg", cancellation.Token)
+            _storage.RenameObjectAsync(
+                "upload.tmp",
+                "package.nupkg",
+                cancellation.Token
+            )
         );
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             _storage.DeleteObjectAsync("upload.tmp", cancellation.Token)
@@ -254,11 +277,16 @@ public sealed class FileSystemStorageServiceTests : IDisposable
             )
         );
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            _storage.DeleteObjectAsync("../outside.nupkg", TestContext.Current.CancellationToken)
+            _storage.DeleteObjectAsync(
+                "../outside.nupkg",
+                TestContext.Current.CancellationToken
+            )
         );
 
         Assert.True(File.Exists(Path.Combine(_storageRoot, "upload.tmp")));
-        Assert.False(File.Exists(Path.Combine(_directory.FullName, "outside.nupkg")));
+        Assert.False(
+            File.Exists(Path.Combine(_directory.FullName, "outside.nupkg"))
+        );
     }
 
     [Fact]
@@ -297,7 +325,9 @@ public sealed class FileSystemStorageServiceTests : IDisposable
     [Theory]
     [InlineData(0)]
     [InlineData(1024)]
-    public async Task StoreObject_WhenObjectDoesNotExist_WritesStreamContents(int length)
+    public async Task StoreObject_WhenObjectDoesNotExist_WritesStreamContents(
+        int length
+    )
     {
         const string objectPath = "package.nupkg";
         byte[] contents = Enumerable
@@ -306,7 +336,11 @@ public sealed class FileSystemStorageServiceTests : IDisposable
             .ToArray();
         using var stream = new MemoryStream(contents, writable: false);
 
-        await _storage.StoreObjectAsync(objectPath, stream, TestContext.Current.CancellationToken);
+        await _storage.StoreObjectAsync(
+            objectPath,
+            stream,
+            TestContext.Current.CancellationToken
+        );
 
         byte[] actual = await File.ReadAllBytesAsync(
             Path.Combine(_storageRoot, objectPath),
@@ -321,14 +355,28 @@ public sealed class FileSystemStorageServiceTests : IDisposable
         const string objectPath = "package.nupkg";
         byte[] original = [0, 1, 127, 128, 255];
         string path = Path.Combine(_storageRoot, objectPath);
-        await File.WriteAllBytesAsync(path, original, TestContext.Current.CancellationToken);
-        using var stream = new MemoryStream(new byte[] { 10, 20, 30 }, writable: false);
-
-        await Assert.ThrowsAsync<ObjectAlreadyExistsException>(() =>
-            _storage.StoreObjectAsync(objectPath, stream, TestContext.Current.CancellationToken)
+        await File.WriteAllBytesAsync(
+            path,
+            original,
+            TestContext.Current.CancellationToken
+        );
+        using var stream = new MemoryStream(
+            new byte[] { 10, 20, 30 },
+            writable: false
         );
 
-        byte[] actual = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<ObjectAlreadyExistsException>(() =>
+            _storage.StoreObjectAsync(
+                objectPath,
+                stream,
+                TestContext.Current.CancellationToken
+            )
+        );
+
+        byte[] actual = await File.ReadAllBytesAsync(
+            path,
+            TestContext.Current.CancellationToken
+        );
         Assert.Equal(original, actual);
         Assert.Equal(0L, stream.Position);
     }
@@ -412,7 +460,9 @@ public sealed class FileSystemStorageServiceTests : IDisposable
         int writerCount
     )
     {
-        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var start = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
         byte[][] contents = Enumerable
             .Range(1, writerCount)
             .Select(value => Enumerable.Repeat((byte)value, 1024).ToArray())
@@ -426,7 +476,10 @@ public sealed class FileSystemStorageServiceTests : IDisposable
                             TimeSpan.FromSeconds(10),
                             TestContext.Current.CancellationToken
                         );
-                        using var source = new MemoryStream(payload, writable: false);
+                        using var source = new MemoryStream(
+                            payload,
+                            writable: false
+                        );
                         var storage = new FileSystemStorageService(
                             NullLogger<FileSystemStorageService>.Instance,
                             _storageRoot
@@ -465,7 +518,10 @@ public sealed class FileSystemStorageServiceTests : IDisposable
     public async Task StoreObject_WithPathOutsideRoot_RejectsItWithoutCreatingAFile()
     {
         string outsidePath = Path.Combine(_directory.FullName, "outside.nupkg");
-        using var source = new MemoryStream(new byte[] { 1, 2, 3 }, writable: false);
+        using var source = new MemoryStream(
+            new byte[] { 1, 2, 3 },
+            writable: false
+        );
 
         var error = await Record.ExceptionAsync(() =>
             _storage.StoreObjectAsync(
@@ -508,7 +564,11 @@ public sealed class FileSystemStorageServiceTests : IDisposable
         byte[] contents = [1, 2, 3];
         using var source = new MemoryStream(contents, writable: false);
 
-        await _storage.StoreObjectAsync(objectPath, source, TestContext.Current.CancellationToken);
+        await _storage.StoreObjectAsync(
+            objectPath,
+            source,
+            TestContext.Current.CancellationToken
+        );
 
         Assert.Equal(
             contents,
@@ -522,7 +582,10 @@ public sealed class FileSystemStorageServiceTests : IDisposable
     [Fact]
     public async Task StoreObject_AfterSuccess_LeavesTheCallersStreamOpen()
     {
-        using var source = new MemoryStream(new byte[] { 1, 2, 3 }, writable: false);
+        using var source = new MemoryStream(
+            new byte[] { 1, 2, 3 },
+            writable: false
+        );
 
         await _storage.StoreObjectAsync(
             "package.nupkg",
@@ -556,7 +619,9 @@ public sealed class FileSystemStorageServiceTests : IDisposable
     {
         if (!OperatingSystem.IsWindows())
         {
-            Assert.Skip("This test relies on Windows file sharing enforcement.");
+            Assert.Skip(
+                "This test relies on Windows file sharing enforcement."
+            );
         }
 
         string path = Path.Combine(_storageRoot, "package.nupkg");
@@ -592,12 +657,21 @@ public sealed class FileSystemStorageServiceTests : IDisposable
     [InlineData(" ")]
     [InlineData(".")]
     [InlineData("..")]
-    public async Task ObjectOperations_WithInvalidPath_ThrowArgumentException(string objectPath)
+    public async Task ObjectOperations_WithInvalidPath_ThrowArgumentException(
+        string objectPath
+    )
     {
-        using var source = new MemoryStream(new byte[] { 1, 2, 3 }, writable: false);
+        using var source = new MemoryStream(
+            new byte[] { 1, 2, 3 },
+            writable: false
+        );
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            _storage.StoreObjectAsync(objectPath, source, TestContext.Current.CancellationToken)
+            _storage.StoreObjectAsync(
+                objectPath,
+                source,
+                TestContext.Current.CancellationToken
+            )
         );
         await Assert.ThrowsAsync<ArgumentException>(async () =>
         {
@@ -637,7 +711,10 @@ public sealed class FileSystemStorageServiceTests : IDisposable
     [Fact]
     public async Task StoreObject_WithPositionedSource_CopiesFromCurrentPosition()
     {
-        using var source = new MemoryStream(new byte[] { 1, 2, 3, 4 }, writable: false);
+        using var source = new MemoryStream(
+            new byte[] { 1, 2, 3, 4 },
+            writable: false
+        );
         source.Position = 2;
 
         await _storage.StoreObjectAsync(
@@ -676,7 +753,9 @@ public sealed class FileSystemStorageServiceTests : IDisposable
                 TestContext.Current.CancellationToken
             );
             Assert.Null(stored);
-            Assert.False(File.Exists(Path.Combine(_storageRoot, "package.nupkg")));
+            Assert.False(
+                File.Exists(Path.Combine(_storageRoot, "package.nupkg"))
+            );
         }
         finally
         {
@@ -710,7 +789,10 @@ public sealed class FileSystemStorageServiceTests : IDisposable
                 TimeSpan.FromSeconds(10),
                 TestContext.Current.CancellationToken
             );
-            using var competingSource = new MemoryStream(winner, writable: false);
+            using var competingSource = new MemoryStream(
+                winner,
+                writable: false
+            );
 
             await _storage.StoreObjectAsync(
                 "package.nupkg",
@@ -721,7 +803,9 @@ public sealed class FileSystemStorageServiceTests : IDisposable
         finally
         {
             source.Resume.TrySetResult();
-            await Assert.ThrowsAsync<ObjectAlreadyExistsException>(() => upload);
+            await Assert.ThrowsAsync<ObjectAlreadyExistsException>(() =>
+                upload
+            );
         }
 
         Assert.Equal(
@@ -737,14 +821,22 @@ public sealed class FileSystemStorageServiceTests : IDisposable
     [Fact]
     public async Task ObjectOperations_WhenAlreadyCancelled_DoNotAccessStorage()
     {
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(
-            TestContext.Current.CancellationToken
-        );
+        using var cancellation =
+            CancellationTokenSource.CreateLinkedTokenSource(
+                TestContext.Current.CancellationToken
+            );
         cancellation.Cancel();
-        using var source = new MemoryStream(new byte[] { 1, 2, 3 }, writable: false);
+        using var source = new MemoryStream(
+            new byte[] { 1, 2, 3 },
+            writable: false
+        );
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            _storage.StoreObjectAsync("package.nupkg", source, cancellation.Token)
+            _storage.StoreObjectAsync(
+                "package.nupkg",
+                source,
+                cancellation.Token
+            )
         );
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
         {
@@ -761,11 +853,16 @@ public sealed class FileSystemStorageServiceTests : IDisposable
     [Fact]
     public async Task StoreObject_WhenCancelledDuringCopy_RemovesUploadAndLeavesSourceOpen()
     {
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(
-            TestContext.Current.CancellationToken
-        );
+        using var cancellation =
+            CancellationTokenSource.CreateLinkedTokenSource(
+                TestContext.Current.CancellationToken
+            );
         using var source = new PausedStream();
-        Task upload = _storage.StoreObjectAsync("package.nupkg", source, cancellation.Token);
+        Task upload = _storage.StoreObjectAsync(
+            "package.nupkg",
+            source,
+            cancellation.Token
+        );
         try
         {
             await source.Started.Task.WaitAsync(
@@ -776,7 +873,9 @@ public sealed class FileSystemStorageServiceTests : IDisposable
         finally
         {
             cancellation.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => upload);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                upload
+            );
         }
 
         Assert.True(source.CanRead);
@@ -801,17 +900,26 @@ public sealed class FileSystemStorageServiceTests : IDisposable
             CancellationToken cancellationToken
         )
         {
-            await destination.WriteAsync(new byte[] { 1, 2 }, cancellationToken);
+            await destination.WriteAsync(
+                new byte[] { 1, 2 },
+                cancellationToken
+            );
             Started.TrySetResult();
             await Resume.Task.WaitAsync(cancellationToken);
-            await destination.WriteAsync(new byte[] { 3, 4 }, cancellationToken);
+            await destination.WriteAsync(
+                new byte[] { 3, 4 },
+                cancellationToken
+            );
         }
     }
 
     // Simulate an upload that transfers some bytes and then loses its source connection.
     private sealed class InterruptedStream : Stream
     {
-        private readonly MemoryStream _prefix = new(new byte[] { 1, 2, 3 }, writable: false);
+        private readonly MemoryStream _prefix = new(
+            new byte[] { 1, 2, 3 },
+            writable: false
+        );
 
         public override bool CanRead => _prefix.CanRead;
         public override bool CanSeek => false;
@@ -850,7 +958,8 @@ public sealed class FileSystemStorageServiceTests : IDisposable
         public override long Seek(long offset, SeekOrigin origin) =>
             throw new NotSupportedException();
 
-        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void SetLength(long value) =>
+            throw new NotSupportedException();
 
         public override void Write(byte[] buffer, int offset, int count) =>
             throw new NotSupportedException();

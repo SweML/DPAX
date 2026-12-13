@@ -15,15 +15,22 @@ public static class ServiceCollectionExtensions
         services.AddDbContext<DpaxDbContext>(
             (provider, options) =>
             {
-                var configuration = provider.GetRequiredService<IConfiguration>();
+                var configuration =
+                    provider.GetRequiredService<IConfiguration>();
                 var connectionString = configuration.GetConnectionString("Dpax")
-                    ?? throw new InvalidOperationException("Connection string 'Dpax' is required.");
+                    ?? throw new InvalidOperationException(
+                        "Connection string 'Dpax' is required."
+                    );
                 options.UseSqlite(connectionString);
             }
         );
 
-        services.AddIdentityApiEndpoints<IdentityUser>().AddEntityFrameworkStores<DpaxDbContext>();
-        services.ConfigureApplicationCookie(options => options.Cookie.Path = "/");
+        services
+            .AddIdentityApiEndpoints<IdentityUser>()
+            .AddEntityFrameworkStores<DpaxDbContext>();
+        services.ConfigureApplicationCookie(options =>
+            options.Cookie.Path = "/"
+        );
         services.AddAuthorization();
 
         services
@@ -37,7 +44,9 @@ public static class ServiceCollectionExtensions
                 "Package size limit must be positive and leave room for multipart overhead."
             )
             .Validate(
-                options => options.MaxManifestBytes > 0 && options.MaxManifestBytes < long.MaxValue,
+                options =>
+                    options.MaxManifestBytes > 0
+                    && options.MaxManifestBytes < long.MaxValue,
                 "Manifest size limit must be positive."
             )
             .Validate(
@@ -59,15 +68,24 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ServiceIndexService>();
         services.AddSingleton<IStorageService>(provider =>
         {
-            var options = provider.GetRequiredService<IOptions<StorageOptions>>().Value;
+            var options = provider
+                .GetRequiredService<IOptions<StorageOptions>>()
+                .Value;
             var environment = provider.GetRequiredService<IHostEnvironment>();
-            var storageRoot = Path.GetFullPath(options.RootPath, environment.ContentRootPath);
+            var storageRoot = Path.GetFullPath(
+                options.RootPath,
+                environment.ContentRootPath
+            );
             return new FileSystemStorageService(
-                provider.GetRequiredService<ILogger<FileSystemStorageService>>(),
+                provider.GetRequiredService<
+                    ILogger<FileSystemStorageService>
+                >(),
                 storageRoot
             );
         });
-        services.AddOptions<PublishingOptions>().BindConfiguration(PublishingOptions.SectionName);
+        services
+            .AddOptions<PublishingOptions>()
+            .BindConfiguration(PublishingOptions.SectionName);
         services.AddSingleton<PackageWriteAuthorizer>();
         services.AddScoped<PackageService>();
         services.AddScoped<PackageRegistrationService>();

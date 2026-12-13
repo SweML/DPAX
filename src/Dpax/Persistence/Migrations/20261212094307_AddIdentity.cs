@@ -15,9 +15,20 @@ public partial class _20261212094307_AddIdentity : Migration
             columns: table => new
             {
                 Id = table.Column<string>(type: "TEXT", nullable: false),
-                Name = table.Column<string>(type: "TEXT", maxLength: 256, nullable: true),
-                NormalizedName = table.Column<string>(type: "TEXT", maxLength: 256, nullable: true),
-                ConcurrencyStamp = table.Column<string>(type: "TEXT", nullable: true),
+                Name = table.Column<string>(
+                    type: "TEXT",
+                    maxLength: 256,
+                    nullable: true
+                ),
+                NormalizedName = table.Column<string>(
+                    type: "TEXT",
+                    maxLength: 256,
+                    nullable: true
+                ),
+                ConcurrencyStamp = table.Column<string>(
+                    type: "TEXT",
+                    nullable: true
+                ),
             },
             constraints: table =>
             {
@@ -30,28 +41,66 @@ public partial class _20261212094307_AddIdentity : Migration
             columns: table => new
             {
                 Id = table.Column<string>(type: "TEXT", nullable: false),
-                UserName = table.Column<string>(type: "TEXT", maxLength: 256, nullable: true),
+                UserName = table.Column<string>(
+                    type: "TEXT",
+                    maxLength: 256,
+                    nullable: true
+                ),
                 NormalizedUserName = table.Column<string>(
                     type: "TEXT",
                     maxLength: 256,
                     nullable: true
                 ),
-                Email = table.Column<string>(type: "TEXT", maxLength: 256, nullable: true),
+                Email = table.Column<string>(
+                    type: "TEXT",
+                    maxLength: 256,
+                    nullable: true
+                ),
                 NormalizedEmail = table.Column<string>(
                     type: "TEXT",
                     maxLength: 256,
                     nullable: true
                 ),
-                EmailConfirmed = table.Column<bool>(type: "INTEGER", nullable: false),
-                PasswordHash = table.Column<string>(type: "TEXT", nullable: true),
-                SecurityStamp = table.Column<string>(type: "TEXT", nullable: true),
-                ConcurrencyStamp = table.Column<string>(type: "TEXT", nullable: true),
-                PhoneNumber = table.Column<string>(type: "TEXT", nullable: true),
-                PhoneNumberConfirmed = table.Column<bool>(type: "INTEGER", nullable: false),
-                TwoFactorEnabled = table.Column<bool>(type: "INTEGER", nullable: false),
-                LockoutEnd = table.Column<DateTimeOffset>(type: "TEXT", nullable: true),
-                LockoutEnabled = table.Column<bool>(type: "INTEGER", nullable: false),
-                AccessFailedCount = table.Column<int>(type: "INTEGER", nullable: false),
+                EmailConfirmed = table.Column<bool>(
+                    type: "INTEGER",
+                    nullable: false
+                ),
+                PasswordHash = table.Column<string>(
+                    type: "TEXT",
+                    nullable: true
+                ),
+                SecurityStamp = table.Column<string>(
+                    type: "TEXT",
+                    nullable: true
+                ),
+                ConcurrencyStamp = table.Column<string>(
+                    type: "TEXT",
+                    nullable: true
+                ),
+                PhoneNumber = table.Column<string>(
+                    type: "TEXT",
+                    nullable: true
+                ),
+                PhoneNumberConfirmed = table.Column<bool>(
+                    type: "INTEGER",
+                    nullable: false
+                ),
+                TwoFactorEnabled = table.Column<bool>(
+                    type: "INTEGER",
+                    nullable: false
+                ),
+                LockoutEnd = table.Column<DateTimeOffset>(
+                    type: "TEXT",
+                    nullable: true
+                ),
+                LockoutEnabled = table.Column<bool>(
+                    type: "INTEGER",
+                    nullable: false
+                ),
+                AccessFailedCount = table.Column<int>(
+                    type: "INTEGER",
+                    nullable: false
+                ),
             },
             constraints: table =>
             {
@@ -111,9 +160,18 @@ public partial class _20261212094307_AddIdentity : Migration
             name: "AspNetUserLogins",
             columns: table => new
             {
-                LoginProvider = table.Column<string>(type: "TEXT", nullable: false),
-                ProviderKey = table.Column<string>(type: "TEXT", nullable: false),
-                ProviderDisplayName = table.Column<string>(type: "TEXT", nullable: true),
+                LoginProvider = table.Column<string>(
+                    type: "TEXT",
+                    nullable: false
+                ),
+                ProviderKey = table.Column<string>(
+                    type: "TEXT",
+                    nullable: false
+                ),
+                ProviderDisplayName = table.Column<string>(
+                    type: "TEXT",
+                    nullable: true
+                ),
                 UserId = table.Column<string>(type: "TEXT", nullable: false),
             },
             constraints: table =>
@@ -142,7 +200,11 @@ public partial class _20261212094307_AddIdentity : Migration
             },
             constraints: table =>
             {
-                table.PrimaryKey("PK_AspNetUserRoles", x => new { x.UserId, x.RoleId });
+                table.PrimaryKey("PK_AspNetUserRoles", x => new
+                {
+                    x.UserId,
+                    x.RoleId,
+                });
                 table.ForeignKey(
                     name: "FK_AspNetUserRoles_AspNetRoles_RoleId",
                     column: x => x.RoleId,
@@ -165,7 +227,10 @@ public partial class _20261212094307_AddIdentity : Migration
             columns: table => new
             {
                 UserId = table.Column<string>(type: "TEXT", nullable: false),
-                LoginProvider = table.Column<string>(type: "TEXT", nullable: false),
+                LoginProvider = table.Column<string>(
+                    type: "TEXT",
+                    nullable: false
+                ),
                 Name = table.Column<string>(type: "TEXT", nullable: false),
                 Value = table.Column<string>(type: "TEXT", nullable: true),
             },
