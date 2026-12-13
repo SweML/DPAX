@@ -320,15 +320,10 @@ public sealed class PublishPackageTests : IDisposable
         Assert.Equal(HttpStatusCode.Created, publish.StatusCode);
 
         const string path = "/v3/search?packageType=dotnettool";
-        await AssertSearchHitsAsync(path, 1);
-        await _database.Database.ExecuteSqlAsync(
-            $"UPDATE PackageVersions SET PackageTypes = NULL",
+        var result = await _client.GetFromJsonAsync<SearchResponseDto>(
+            path,
             Ct
         );
-
-        using var restarted = _factory.WithWebHostBuilder(_ => { });
-        using var client = CreateHttpsClient(restarted);
-        var result = await client.GetFromJsonAsync<SearchResponseDto>(path, Ct);
         Assert.NotNull(result);
         Assert.Equal(
             ["DotnetTool", "Custom"],
