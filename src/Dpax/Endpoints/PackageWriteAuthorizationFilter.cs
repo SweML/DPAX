@@ -6,12 +6,14 @@ internal sealed class PackageWriteAuthorizationFilter(
     PackageWriteAuthorizer authorizer
 ) : IEndpointFilter
 {
+    internal const string ApiKeyHeader = "X-NuGet-ApiKey";
+
     public ValueTask<object?> InvokeAsync(
         EndpointFilterInvocationContext context,
         EndpointFilterDelegate next
     )
     {
-        var keys = context.HttpContext.Request.Headers["X-NuGet-ApiKey"];
+        var keys = context.HttpContext.Request.Headers[ApiKeyHeader];
         if (keys.Count == 1 && authorizer.IsAllowed(keys[0]))
             return next(context);
 

@@ -1,6 +1,8 @@
+using Dpax.Dtos;
 using Dpax.Extensions;
 using Dpax.Results;
 using Dpax.Services.Package;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Dpax.Endpoints;
 
@@ -25,16 +27,22 @@ internal static class PackageReadEndpoints
                 )
             )
             .WithResponseCompression();
-        registration.MapMethods(
-            "/{id}/index.json",
-            ReadMethods,
-            RegistrationIndex
-        );
-        registration.MapMethods(
-            "/{id}/{version}.json",
-            ReadMethods,
-            RegistrationLeaf
-        );
+        registration
+            .MapMethods("/{id}/index.json", ReadMethods, RegistrationIndex)
+            .WithSummary("Get package registration")
+            .WithDescription(
+                "Returns one registration page containing metadata for all versions, including unlisted versions."
+            )
+            .Produces<RegistrationIndexDto>()
+            .Produces(StatusCodes.Status404NotFound);
+        registration
+            .MapMethods("/{id}/{version}.json", ReadMethods, RegistrationLeaf)
+            .WithSummary("Get version registration")
+            .WithDescription(
+                "Returns metadata and the download URL for a specific package version."
+            )
+            .Produces<RegistrationLeafDto>()
+            .Produces(StatusCodes.Status404NotFound);
 
         var content = group
             .MapGroup("/flatcontainer")
@@ -44,8 +52,25 @@ internal static class PackageReadEndpoints
                     ContentPath
                 )
             );
-        content.MapMethods("/{id}/index.json", ReadMethods, Versions);
-        content.MapMethods("/{id}/{version}/{fileName}", ReadMethods, Download);
+        content
+            .MapMethods("/{id}/index.json", ReadMethods, Versions)
+            .WithSummary("List package versions")
+            .WithDescription(
+                "Returns normalized versions in NuGet version order, including unlisted versions."
+            )
+            .Produces<PackageVersionsDto>()
+            .Produces(StatusCodes.Status404NotFound);
+        content
+            .MapMethods("/{id}/{version}/{fileName}", ReadMethods, Download)
+            .WithSummary("Get a package archive or manifest")
+            .WithDescription(
+                "Use {id}.{version}.nupkg to download the archive or {id}.nuspec for its XML manifest. Only GET requests for the archive count as downloads."
+            )
+            .Produces<FileContentResult>(
+                contentType: "application/octet-stream"
+            )
+            .Produces<FileContentResult>(contentType: "application/xml")
+            .Produces(StatusCodes.Status404NotFound);
     }
 
     private static async Task<IResult> RegistrationIndex(
