@@ -1,13 +1,19 @@
 using System.Diagnostics;
+using Dpax.Configuration;
 using Dpax.Dtos;
 using Dpax.Persistence;
 using Dpax.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using NuGet.Versioning;
 
 namespace Dpax.Services.Package;
 
-public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContext)
+public class SearchService(
+    ILogger<SearchService> logger,
+    DpaxDbContext dbContext,
+    IOptions<FeedLinkOptions> feedLinks
+)
 {
     private const int MaxPageSize = 1000;
 
@@ -53,6 +59,8 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
             Versions = eligibleVersions.Where(version => version.PackageId == package.Id).ToList(),
         });
         var packages = await projection.ToListAsync(ct);
+        string? owner = feedLinks.Value.Owner?.Trim();
+        IReadOnlyList<string> owners = string.IsNullOrEmpty(owner) ? [] : [owner];
 
         var data = packages
             .Select(package =>
@@ -73,6 +81,7 @@ public class SearchService(ILogger<SearchService> logger, DpaxDbContext dbContex
                     Title = latest.Entry.Title,
                     ProjectUrl = latest.Entry.ProjectUrl,
                     Registration = registration + "index.json",
+                    Owners = owners,
                     Versions = versions
                         .Select(item => new SearchVersionDto
                         {

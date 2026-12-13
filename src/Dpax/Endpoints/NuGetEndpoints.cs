@@ -1,3 +1,5 @@
+using Dpax.Services;
+
 namespace Dpax.Endpoints;
 
 public static class NuGetEndpoints
@@ -8,6 +10,10 @@ public static class NuGetEndpoints
 
         group.MapGet("/index.json", NuGetHandlers.ServiceIndex);
         PackageReadEndpoints.Map(group);
+        RepositorySignatureEndpoints.Map(
+            group,
+            endpoints.ServiceProvider.GetRequiredService<RepositoryCertificates>()
+        );
 
         group
             .MapMethods("/search", ["GET", "HEAD"], NuGetHandlers.Search)
