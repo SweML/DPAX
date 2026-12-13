@@ -50,6 +50,12 @@ public sealed class PackageContentService(
     }
 
     // The caller owns the returned stream.
+    public async Task<Stream?> OpenSymbolsAsync(PackageIdentity identity, CancellationToken ct) =>
+        await FindVersionIdAsync(identity, ct) is null
+            ? null
+            : await storage.GetObjectAsync(identity.SymbolsStoragePath, ct);
+
+    // The caller owns the returned stream.
     public async Task<Stream?> OpenPackageAsync(
         PackageIdentity identity,
         bool countDownload,

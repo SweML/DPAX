@@ -29,7 +29,17 @@ File.WriteAllText(
     "<configuration><packageSources><clear /></packageSources></configuration>"
 );
 await RunDotnetAsync("restore", "simplelib.csproj", "--configfile", config);
-await RunDotnetAsync("pack", "simplelib.csproj", "-c", "Release", "--no-restore", "-o", workspace);
+await RunDotnetAsync(
+    "pack",
+    "simplelib.csproj",
+    "-c",
+    "Release",
+    "--no-restore",
+    "--include-symbols",
+    "-p:SymbolPackageFormat=snupkg",
+    "-o",
+    workspace
+);
 
 string advisories = Path.Combine(workspace, "advisories.json");
 File.WriteAllText(
@@ -92,7 +102,7 @@ finally
 }
 
 Console.WriteLine(
-    "Verified NuGet CLI push, discovery, transitive restore after unlisting, NuGet Audit, and relisting."
+    "Verified NuGet CLI package and symbol push, discovery, transitive restore after unlisting, NuGet Audit, and relisting."
 );
 
 async Task VerifyFeedAsync(Uri address)
@@ -131,6 +141,15 @@ async Task VerifyFeedAsync(Uri address)
     await RunDotnetAsync("nuget", "push", "Dpax.Dependent.1.0.0.nupkg", "--source", "Dpax");
 
     using var http = new HttpClient { BaseAddress = address, Timeout = TimeSpan.FromSeconds(10) };
+    const string symbolArchive = "Dpax.SimpleLib.1.0.0.snupkg";
+    byte[] symbols = await http.GetByteArrayAsync(
+        "/v3/flatcontainer/dpax.simplelib/1.0.0/dpax.simplelib.1.0.0.snupkg"
+    );
+    if (!symbols.AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(workspace, symbolArchive))))
+        throw new InvalidOperationException(
+            "The downloaded symbols differ from the original archive."
+        );
+
     await ExpectSearchHitsAsync(http, 1, "after publishing");
     await RunDotnetAsync(
         "nuget",
@@ -209,8 +228,12 @@ async Task RunDotnetAsync(params string[] arguments)
     start.Environment["NUGET_PACKAGES"] = Path.Combine(workspace, "packages");
     start.Environment.Remove("NuGetPackageSourceCredentials_Dpax");
     start.Environment.Remove("NUGET_API_KEY");
+    start.Environment.Remove("NUGET_SYMBOL_API_KEY");
     if (arguments is ["nuget", "push", ..])
+    {
         start.Environment["NUGET_API_KEY"] = apiKey;
+        start.Environment["NUGET_SYMBOL_API_KEY"] = apiKey;
+    }
     if (arguments is ["nuget", "delete", ..])
     {
         start.ArgumentList.Add("--api-key");

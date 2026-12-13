@@ -64,6 +64,8 @@ public sealed class PublishPackageTests : IDisposable
     [Theory]
     [InlineData("PUT", "/v3/package", null)]
     [InlineData("PUT", "/v3/package", "invalid")]
+    [InlineData("PUT", "/v3/symbolpackage", null)]
+    [InlineData("PUT", "/v3/symbolpackage", "invalid")]
     [InlineData("DELETE", "/v3/package/example/1.0.0", null)]
     [InlineData("DELETE", "/v3/package/example/1.0.0", "invalid")]
     [InlineData("POST", "/v3/package/example/1.0.0", null)]
@@ -79,6 +81,53 @@ public sealed class PublishPackageTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Empty(StoredFiles);
+    }
+
+    [Fact]
+    public async Task SymbolPublish_RequiresMatchingPackageAndReplacesArchive()
+    {
+        const string publishPath = "/v3/symbolpackage";
+        const string download = "/v3/flatcontainer/example/1.0.0/example.1.0.0.snupkg";
+        byte[] symbols = CreatePackage(Manifest("Example", "1.0.0"), ("lib/Example.pdb", "BSJB"));
+        using var missing = await _client.PutAsync(publishPath, CreateUpload(symbols), Ct);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+
+        using var published = await _client.PutAsync(
+            "/v3/package",
+            CreateUpload(CreatePackage()),
+            Ct
+        );
+        Assert.Equal(HttpStatusCode.Created, published.StatusCode);
+        using var missingSymbols = await _client.GetAsync(download, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, missingSymbols.StatusCode);
+
+        using var invalid = await _client.PutAsync(publishPath, CreateUpload(CreatePackage()), Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        using var windowsPdb = await _client.PutAsync(
+            publishPath,
+            CreateUpload(
+                CreatePackage(Manifest("Example", "1.0.0"), ("lib/Example.pdb", "Microsoft C/C++"))
+            ),
+            Ct
+        );
+        Assert.Equal(HttpStatusCode.BadRequest, windowsPdb.StatusCode);
+
+        using var initial = await _client.PutAsync(publishPath, CreateUpload(symbols), Ct);
+        Assert.Equal(HttpStatusCode.Created, initial.StatusCode);
+        Assert.Equal(symbols, await _client.GetByteArrayAsync(download, Ct));
+
+        byte[] replacement = CreatePackage(
+            Manifest("Example", "1.0.0"),
+            ("lib/Example.pdb", "BSJB second")
+        );
+        using var replaced = await _client.PutAsync(publishPath, CreateUpload(replacement), Ct);
+        Assert.Equal(HttpStatusCode.Created, replaced.StatusCode);
+        Assert.Equal(replacement, await _client.GetByteArrayAsync(download, Ct));
+        Assert.Equal(
+            0,
+            await _database.PackageVersions.Select(version => version.DownloadCount).SingleAsync(Ct)
+        );
+        Assert.Equal(2, StoredFiles.Length);
     }
 
     [Fact]
@@ -1060,6 +1109,12 @@ public sealed class PublishPackageTests : IDisposable
         ) => storage.GetObjectAsync(path, cancellationToken);
 
         public Task RenameObjectAsync(
+            string sourcePath,
+            string destinationPath,
+            CancellationToken cancellationToken = default
+        ) => Task.FromException(failure);
+
+        public Task ReplaceObjectAsync(
             string sourcePath,
             string destinationPath,
             CancellationToken cancellationToken = default

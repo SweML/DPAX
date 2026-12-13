@@ -6,6 +6,8 @@ Use the same secret with `dotnet nuget push --api-key`, or supply it through the
 
 The same key authorizes `DELETE /v3/package/{id}/{version}` to unlist and `POST /v3/package/{id}/{version}` to relist. Unlisted packages remain downloadable by exact version.
 
+To upload a portable symbol archive, generate a `.snupkg` next to the `.nupkg` and set `NUGET_SYMBOL_API_KEY` to the same publishing key before running `dotnet nuget push`. Dpax accepts symbols for versions already on the feed. Symbol archives can be retrieved from `/v3/flatcontainer/{id}/{version}/{id}.{version}.snupkg` using the lowercase ID and normalized version.
+
 To run the CLI integration check with the repository's .NET SDK, run the following from the repository root.
 
 ```powershell

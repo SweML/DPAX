@@ -24,6 +24,15 @@ public interface IStorageService
     );
 
     /// <summary>
+    /// Moves a staged object into place, atomically replacing any prior destination.
+    /// </summary>
+    Task ReplaceObjectAsync(
+        string sourcePath,
+        string destinationPath,
+        CancellationToken cancellationToken = default
+    );
+
+    /// <summary>
     /// Deletes an object if it exists. Missing objects are ignored.
     /// </summary>
     Task DeleteObjectAsync(string objectPath, CancellationToken cancellationToken = default);

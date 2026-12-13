@@ -6,4 +6,6 @@ public sealed record PackageAlreadyExists(string Id, string Version);
 
 public sealed record PackageTooLarge(long MaximumBytes);
 
-public union PublishError(InvalidPackage, PackageAlreadyExists, PackageTooLarge);
+public sealed record PackageNotFound(string Id, string Version);
+
+public union PublishError(InvalidPackage, PackageAlreadyExists, PackageTooLarge, PackageNotFound);
