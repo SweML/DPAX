@@ -15,7 +15,6 @@ internal static class ApiDocumentation
                 document.Info.Title = "Dpax API";
                 document.Info.Description =
                     "NuGet feed and account management.";
-                DescribeHealthCheck(document);
                 document.Components ??= new OpenApiComponents();
                 document.Components.SecuritySchemes ??=
                     new Dictionary<string, IOpenApiSecurityScheme>();
@@ -110,55 +109,6 @@ internal static class ApiDocumentation
         string name,
         OpenApiDocument? document
     ) => new() { [new OpenApiSecuritySchemeReference(name, document)] = [] };
-
-    private static void DescribeHealthCheck(OpenApiDocument document)
-    {
-        // MapHealthChecks uses middleware and has no API Explorer description.
-        var path = new OpenApiPathItem();
-        foreach (var method in new[] { HttpMethod.Get, HttpMethod.Head })
-        {
-            path.AddOperation(
-                method,
-                new OpenApiOperation
-                {
-                    Summary = "Check application health",
-                    Description = "Returns the application's health status.",
-                    Responses = new OpenApiResponses
-                    {
-                        ["200"] = HealthResponse(
-                            "Healthy or degraded.",
-                            method
-                        ),
-                        ["503"] = HealthResponse("Unhealthy.", method),
-                    },
-                }
-            );
-        }
-
-        document.Paths["/"] = path;
-    }
-
-    private static OpenApiResponse HealthResponse(
-        string description,
-        HttpMethod method
-    ) =>
-        new()
-        {
-            Description = description,
-            Content =
-                method == HttpMethod.Get
-                    ? new Dictionary<string, IOpenApiMediaType>
-                    {
-                        ["text/plain"] = new OpenApiMediaType
-                        {
-                            Schema = new OpenApiSchema
-                            {
-                                Type = JsonSchemaType.String,
-                            },
-                        },
-                    }
-                    : null,
-        };
 
     private static void DescribePackageUpload(OpenApiOperation operation)
     {

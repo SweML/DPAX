@@ -72,9 +72,8 @@ public sealed class PublishPackageTests : IDisposable
         Assert.NotNull(document);
 
         var paths = document.RootElement.GetProperty("paths");
-        Assert.True(paths.GetProperty("/").TryGetProperty("get", out _));
-        using var health = await _client.GetAsync("/", Ct);
-        Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+        Assert.False(paths.TryGetProperty("/", out _));
+        Assert.False(paths.TryGetProperty("/health", out _));
 
         foreach (var route in paths.EnumerateObject())
         {
