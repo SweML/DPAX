@@ -62,6 +62,81 @@ public sealed class PublishPackageTests : IDisposable
         _client = CreateHttpsClient(_factory);
     }
 
+    [Fact]
+    public async Task OpenApi_DescribesNuGetAndIdentityOperations()
+    {
+        using var document = await _client.GetFromJsonAsync<JsonDocument>(
+            "/openapi/v1.json",
+            Ct
+        );
+        Assert.NotNull(document);
+
+        var paths = document.RootElement.GetProperty("paths");
+        Assert.True(paths.GetProperty("/").TryGetProperty("get", out _));
+        using var health = await _client.GetAsync("/", Ct);
+        Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+
+        foreach (var route in paths.EnumerateObject())
+        {
+            foreach (var operation in route.Value.EnumerateObject())
+            {
+                Assert.True(
+                    operation.Value.TryGetProperty("summary", out _)
+                        && operation.Value.TryGetProperty("description", out _),
+                    $"Missing documentation for {operation.Name} {route.Name}."
+                );
+            }
+        }
+
+        var publish = paths.GetProperty("/v3/package").GetProperty("put");
+        Assert.True(
+            publish
+                .GetProperty("security")[0]
+                .TryGetProperty("NuGetApiKey", out _)
+        );
+        Assert.True(
+            publish
+                .GetProperty("requestBody")
+                .GetProperty("content")
+                .TryGetProperty("multipart/form-data", out _)
+        );
+
+        var package = paths.GetProperty(
+            "/v3/flatcontainer/{id}/{version}/{fileName}"
+        );
+        var content = package
+            .GetProperty("get")
+            .GetProperty("responses")
+            .GetProperty("200")
+            .GetProperty("content");
+        Assert.True(content.TryGetProperty("application/octet-stream", out _));
+        Assert.True(content.TryGetProperty("application/xml", out _));
+        Assert.False(
+            package
+                .GetProperty("head")
+                .GetProperty("responses")
+                .GetProperty("200")
+                .TryGetProperty("content", out _)
+        );
+
+        var login = paths.GetProperty("/identity/login").GetProperty("post");
+        Assert.True(login.TryGetProperty("requestBody", out _));
+        var me = paths.GetProperty("/identity/me").GetProperty("get");
+        Assert.True(
+            me.GetProperty("security")[0]
+                .TryGetProperty("IdentityCookie", out _)
+        );
+        Assert.True(
+            me.GetProperty("security")[1]
+                .TryGetProperty("IdentityBearer", out _)
+        );
+        Assert.True(
+            me.GetProperty("responses")
+                .GetProperty("200")
+                .TryGetProperty("content", out _)
+        );
+    }
+
     [Theory]
     [InlineData("PUT", "/v3/package", null)]
     [InlineData("PUT", "/v3/package", "invalid")]
@@ -305,7 +380,7 @@ public sealed class PublishPackageTests : IDisposable
     }
 
     [Fact]
-    public async Task Search_PackageTypesAreIndexedOnPublishAndBackfilledOnStartup()
+    public async Task Search_PackageTypesAreIndexedOnPublish()
     {
         const string manifest = """
             <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
