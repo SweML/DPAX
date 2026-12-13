@@ -26,6 +26,12 @@ public static class IdentityEndpoints
                     return TypedResults.NoContent();
                 }
             )
+            .WithSummary("Sign out")
+            .WithDescription(
+                "Clears the current sign-in cookie. Send an empty JSON object as the request body."
+            )
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
             .RequireAuthorization();
 
         group
@@ -37,6 +43,11 @@ public static class IdentityEndpoints
                         userName = user.Identity?.Name,
                     }
                 ))
+            .WithSummary("Get the current user")
+            .WithDescription(
+                "Returns the authenticated user's ID, email, and username."
+            )
+            .Produces(StatusCodes.Status401Unauthorized)
             .RequireAuthorization();
 
         return group;
