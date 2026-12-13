@@ -12,5 +12,6 @@ public sealed record CatalogEntryDto(
     string? Tags,
     string? ProjectUrl,
     bool Listed,
-    DateTimeOffset Published
+    DateTimeOffset Published,
+    IReadOnlyList<RegistrationDependencyGroupDto> DependencyGroups
 );

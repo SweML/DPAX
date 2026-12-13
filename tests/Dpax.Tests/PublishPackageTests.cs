@@ -82,6 +82,56 @@ public sealed class PublishPackageTests : IDisposable
     }
 
     [Fact]
+    public async Task Readme_UsesAdvertisedTemplateAndServesUnlistedPackages()
+    {
+        const string manifest = """
+            <package><metadata>
+              <id>Example</id><version>1.0.0+build</version><readme>docs/Getting Started.md</readme>
+            </metadata></package>
+            """;
+        const string markdown = "# Example\n\n<script>ignored</script>";
+        using var upload = CreateUpload(
+            CreatePackage(manifest, ("docs/Getting%20Started.md", markdown))
+        );
+        using var published = await _client.PutAsync("/v3/package", upload, Ct);
+        Assert.Equal(HttpStatusCode.Created, published.StatusCode);
+        using var unlisted = await _client.DeleteAsync("/v3/package/example/1.0.0", Ct);
+        Assert.Equal(HttpStatusCode.NoContent, unlisted.StatusCode);
+
+        var index = await _client.GetFromJsonAsync<ServiceIndexDto>("/v3/index.json", Ct);
+        Assert.NotNull(index);
+        var template = Assert.Single(index.Resources, resource =>
+            resource.Type == "ReadmeUriTemplate/6.13.0"
+        );
+        var url = template.Id.Replace("{lower_id}", "example").Replace("{lower_version}", "1.0.0");
+        using var readme = await _client.GetAsync(url, Ct);
+        Assert.Equal(HttpStatusCode.OK, readme.StatusCode);
+        Assert.Equal("text/plain", readme.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("nosniff", Assert.Single(readme.Headers.GetValues("X-Content-Type-Options")));
+        Assert.Equal(markdown, await readme.Content.ReadAsStringAsync(Ct));
+        Assert.Equal(
+            0,
+            await _database.PackageVersions.Select(version => version.DownloadCount).SingleAsync(Ct)
+        );
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("missing.md")]
+    [InlineData("../readme.md")]
+    public async Task Readme_WithoutAValidEmbeddedFile_ReturnsNotFound(string readme)
+    {
+        string manifest =
+            $"<package><metadata><id>Example</id><version>1.0.0</version><readme>{readme}</readme></metadata></package>";
+        using var upload = CreateUpload(CreatePackage(manifest, ("../readme.md", "ignored")));
+        using var published = await _client.PutAsync("/v3/package", upload, Ct);
+        Assert.Equal(HttpStatusCode.Created, published.StatusCode);
+
+        using var response = await _client.GetAsync("/v3/flatcontainer/example/1.0.0/readme", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Publish_WithNoConfiguredKey_DeniesWrites()
     {
         using var factory = _factory.WithWebHostBuilder(builder =>
@@ -136,6 +186,77 @@ public sealed class PublishPackageTests : IDisposable
         using var versions = await _client.SendAsync(versionsRequest, Ct);
         Assert.Equal(HttpStatusCode.OK, versions.StatusCode);
         Assert.Empty(versions.Content.Headers.ContentEncoding);
+    }
+
+    [Fact]
+    public async Task Registration_AdvertisesLegacyHivesWithCorrectCompressionAndVersions()
+    {
+        string[] manifests =
+        [
+            Manifest("Example", "1.0.0"),
+            Manifest("Example", "2.0.0-beta.1+build"),
+            """
+                <package><metadata><id>Example</id><version>3.0.0</version>
+                  <dependencies><dependency id="Some.Library" version="[2.0.0-beta.1, 3.0.0)" /></dependencies>
+                </metadata></package>
+                """,
+        ];
+        foreach (string manifest in manifests)
+        {
+            using var body = CreateUpload(CreatePackage(manifest));
+            using var published = await _client.PutAsync("/v3/package", body, Ct);
+            Assert.Equal(HttpStatusCode.Created, published.StatusCode);
+        }
+
+        var index = await _client.GetFromJsonAsync<ServiceIndexDto>("/v3/index.json", Ct);
+        Assert.NotNull(index);
+        var legacy = Assert.Single(index.Resources, resource =>
+            resource.Type == "RegistrationsBaseUrl"
+        );
+        var compressed = Assert.Single(index.Resources, resource =>
+            resource.Type == "RegistrationsBaseUrl/3.4.0"
+        );
+        var modern = Assert.Single(index.Resources, resource =>
+            resource.Type == "RegistrationsBaseUrl/3.6.0"
+        );
+        Assert.Contains(index.Resources, resource =>
+            resource.Type == "RegistrationsBaseUrl/3.0.0-beta" && resource.Id == legacy.Id
+        );
+        Assert.Contains(index.Resources, resource =>
+            resource.Type == "RegistrationsBaseUrl/3.0.0-rc" && resource.Id == legacy.Id
+        );
+
+        foreach (var resource in new[] { legacy, compressed, modern })
+        {
+            using var request = new HttpRequestMessage(
+                HttpMethod.Get,
+                resource.Id + "example/index.json"
+            );
+            request.Headers.AcceptEncoding.ParseAdd("gzip");
+            using var response = await _client.SendAsync(request, Ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            await using var body = await response.Content.ReadAsStreamAsync(Ct);
+            using var gzip =
+                resource == legacy ? null : new GZipStream(body, CompressionMode.Decompress);
+            Assert.Equal(gzip is null ? [] : ["gzip"], response.Content.Headers.ContentEncoding);
+            var registration = await JsonSerializer.DeserializeAsync<RegistrationIndexDto>(
+                gzip ?? body,
+                JsonSerializerOptions.Web,
+                Ct
+            );
+            Assert.NotNull(registration);
+            var page = Assert.Single(registration.Items);
+            Assert.Equal("1.0.0", page.Lower);
+            Assert.Equal(resource == modern ? "3.0.0" : "1.0.0", page.Upper);
+            Assert.Equal(resource == modern ? 3 : 1, page.Items.Count);
+            Assert.Equal(resource.Id + "example/1.0.0.json", page.Items[0].Url);
+
+            using var hidden = await _client.GetAsync(resource.Id + "example/3.0.0.json", Ct);
+            Assert.Equal(
+                resource == modern ? HttpStatusCode.OK : HttpStatusCode.NotFound,
+                hidden.StatusCode
+            );
+        }
     }
 
     [Fact]
@@ -277,6 +398,64 @@ public sealed class PublishPackageTests : IDisposable
             ["DotnetTool", "Custom"],
             Assert.Single(result.Data).PackageTypes.Select(type => type.Name)
         );
+    }
+
+    [Fact]
+    public async Task Registration_ReturnsDependencyGroupsFromPublishedManifests()
+    {
+        const string groupedManifest = """
+            <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+              <metadata>
+                <id>Example</id><version>1.0.0</version>
+                <dependencies>
+                  <group targetFramework="net8.0">
+                    <dependency id="Some.Library" version="[2.0.0, 3.0.0)" />
+                  </group>
+                  <group targetFramework="net9.0" />
+                </dependencies>
+              </metadata>
+            </package>
+            """;
+        const string ungroupedManifest = """
+            <package>
+              <metadata>
+                <id>Example</id><version>2.0.0</version>
+                <dependencies><dependency id="Any.Version" /></dependencies>
+              </metadata>
+            </package>
+            """;
+        foreach (var manifest in new[] { groupedManifest, ungroupedManifest })
+        {
+            using var upload = CreateUpload(CreatePackage(manifest));
+            using var published = await _client.PutAsync("/v3/package", upload, Ct);
+            Assert.Equal(HttpStatusCode.Created, published.StatusCode);
+        }
+
+        var index = await _client.GetFromJsonAsync<RegistrationIndexDto>(
+            "/v3/registration/example/index.json",
+            Ct
+        );
+        Assert.NotNull(index);
+        var versions = Assert.Single(index.Items).Items;
+        var groups = versions[0].CatalogEntry.DependencyGroups;
+        Assert.Equal("net8.0", groups[0].TargetFramework);
+        Assert.Equal(
+            new RegistrationDependencyDto("Some.Library", "[2.0.0, 3.0.0)"),
+            Assert.Single(groups[0].Dependencies)
+        );
+        Assert.Equal("net9.0", groups[1].TargetFramework);
+        Assert.Empty(groups[1].Dependencies);
+
+        var ungrouped = Assert.Single(versions[1].CatalogEntry.DependencyGroups);
+        Assert.Null(ungrouped.TargetFramework);
+        Assert.Equal(
+            new RegistrationDependencyDto("Any.Version", null),
+            Assert.Single(ungrouped.Dependencies)
+        );
+
+        var leaf = await _client.GetFromJsonAsync<RegistrationLeafDto>(versions[0].Url, Ct);
+        Assert.NotNull(leaf);
+        Assert.Equal(groups[0].Dependencies, leaf.CatalogEntry.DependencyGroups[0].Dependencies);
     }
 
     [Fact]
@@ -822,25 +1001,34 @@ public sealed class PublishPackageTests : IDisposable
         return body;
     }
 
-    private static byte[] CreatePackage(string? manifest = null)
+    private static byte[] CreatePackage(
+        string? manifest = null,
+        params (string Path, string Content)[] entries
+    )
     {
         using var package = new MemoryStream();
         using (var archive = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
         {
-            using var writer = new StreamWriter(archive.CreateEntry("Example.nuspec").Open());
-            writer.Write(
-                manifest
-                    ?? """
-                    <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
-                      <metadata>
-                        <id>Example</id>
-                        <version>1.0.0</version>
-                        <authors>Dpax</authors>
-                        <description>Test package.</description>
-                      </metadata>
-                    </package>
-                    """
-            );
+            using (var writer = new StreamWriter(archive.CreateEntry("Example.nuspec").Open()))
+                writer.Write(
+                    manifest
+                        ?? """
+                        <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+                          <metadata>
+                            <id>Example</id>
+                            <version>1.0.0</version>
+                            <authors>Dpax</authors>
+                            <description>Test package.</description>
+                          </metadata>
+                        </package>
+                        """
+                );
+
+            foreach (var entry in entries)
+            {
+                using var writer = new StreamWriter(archive.CreateEntry(entry.Path).Open());
+                writer.Write(entry.Content);
+            }
         }
         return package.ToArray();
     }

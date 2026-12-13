@@ -1,116 +1,78 @@
 using Dpax.Extensions;
-using Dpax.Results;
-using Dpax.Services.Package;
 
 namespace Dpax.Endpoints;
 
 internal static class PackageReadEndpoints
 {
-    internal const string RegistrationPath = "/v3/registration/";
-    private const string ContentPath = "/v3/flatcontainer/";
+    private const string RegistrationRoute = "/registration";
+    internal const string RegistrationPath = "/v3" + RegistrationRoute + "/";
+    internal const string ContentPath = "/v3/flatcontainer/";
+    private const string ReadmeTemplate = "/flatcontainer/{lower_id}/{lower_version}/readme";
     private static readonly string[] ReadMethods = [HttpMethods.Get, HttpMethods.Head];
 
     internal static void Map(RouteGroupBuilder group)
     {
-        var registration = group
-            .MapGroup("/registration")
-            .WithMetadata(new NuGetResourceMetadata("RegistrationsBaseUrl/3.6.0", RegistrationPath))
+        MapRegistration(
+                group,
+                RegistrationRoute,
+                includeSemVer2: true,
+                "RegistrationsBaseUrl/3.6.0"
+            )
             .WithResponseCompression();
-        registration.MapMethods("/{id}/index.json", ReadMethods, RegistrationIndex);
-        registration.MapMethods("/{id}/{version}.json", ReadMethods, RegistrationLeaf);
+        MapRegistration(
+                group,
+                "/registration-gz",
+                includeSemVer2: false,
+                "RegistrationsBaseUrl/3.4.0"
+            )
+            .WithResponseCompression();
+        MapRegistration(
+            group,
+            "/registration-legacy",
+            includeSemVer2: false,
+            "RegistrationsBaseUrl",
+            "RegistrationsBaseUrl/3.0.0-beta",
+            "RegistrationsBaseUrl/3.0.0-rc"
+        );
 
         var content = group
             .MapGroup("/flatcontainer")
             .WithMetadata(new NuGetResourceMetadata("PackageBaseAddress/3.0.0", ContentPath));
-        content.MapMethods("/{id}/index.json", ReadMethods, Versions);
-        content.MapMethods("/{id}/{version}/{fileName}", ReadMethods, Download);
+        content.MapMethods("/{id}/index.json", ReadMethods, PackageReadHandlers.Versions);
+        content.MapMethods("/{id}/{version}/{fileName}", ReadMethods, PackageReadHandlers.Download);
+        group
+            .MapMethods(ReadmeTemplate, ReadMethods, PackageReadHandlers.Readme)
+            .WithMetadata(
+                new NuGetResourceMetadata("ReadmeUriTemplate/6.13.0", "/v3" + ReadmeTemplate)
+            );
     }
 
-    private static async Task<IResult> RegistrationIndex(
-        string id,
-        HttpContext http,
-        PackageRegistrationService service,
-        CancellationToken ct
+    private static RouteGroupBuilder MapRegistration(
+        RouteGroupBuilder group,
+        string route,
+        bool includeSemVer2,
+        params string[] resourceTypes
     )
     {
-        var baseUrl = http.HostUrl();
-        var index = await service.GetIndexAsync(
-            id,
-            baseUrl + RegistrationPath,
-            baseUrl + ContentPath,
-            ct
+        string path = "/v3" + route + "/";
+        var registration = group
+            .MapGroup(route)
+            .WithMetadata(new RegistrationHive(path, includeSemVer2));
+        foreach (string resourceType in resourceTypes)
+            registration.WithMetadata(new NuGetResourceMetadata(resourceType, path));
+
+        registration.MapMethods(
+            "/{id}/index.json",
+            ReadMethods,
+            PackageReadHandlers.RegistrationIndex
         );
-        return index is null ? TypedResults.NotFound() : TypedResults.Ok(index);
-    }
-
-    private static async Task<IResult> RegistrationLeaf(
-        string id,
-        string version,
-        HttpContext http,
-        PackageRegistrationService service,
-        CancellationToken ct
-    )
-    {
-        if (PackageIdentityValidator.Validate(id, version) is not Success<PackageIdentity> valid)
-            return TypedResults.NotFound();
-
-        var baseUrl = http.HostUrl();
-        var leaf = await service.GetLeafAsync(
-            valid.Value,
-            baseUrl + RegistrationPath,
-            baseUrl + ContentPath,
-            ct
+        registration.MapMethods(
+            "/{id}/{version}.json",
+            ReadMethods,
+            PackageReadHandlers.RegistrationLeaf
         );
-        return leaf is null ? TypedResults.NotFound() : TypedResults.Ok(leaf);
+        return registration;
     }
 
-    private static async Task<IResult> Versions(
-        string id,
-        PackageContentService service,
-        CancellationToken ct
-    )
-    {
-        var versions = await service.GetVersionsAsync(id, ct);
-        return versions is null ? TypedResults.NotFound() : TypedResults.Ok(versions);
-    }
-
-    private static async Task<IResult> Download(
-        string id,
-        string version,
-        string fileName,
-        HttpContext http,
-        PackageContentService service,
-        CancellationToken ct
-    )
-    {
-        if (PackageIdentityValidator.Validate(id, version) is not Success<PackageIdentity> valid)
-            return TypedResults.NotFound();
-
-        var identity = valid.Value;
-        var normalizedId = identity.Id.ToLowerInvariant();
-        if (fileName.Equals(normalizedId + ".nuspec", StringComparison.OrdinalIgnoreCase))
-        {
-            var manifest = await service.GetManifestAsync(identity, ct);
-            return manifest is null
-                ? TypedResults.NotFound()
-                : TypedResults.Bytes(manifest, "application/xml");
-        }
-
-        if (
-            !fileName.Equals(
-                $"{normalizedId}.{identity.Version}.nupkg",
-                StringComparison.OrdinalIgnoreCase
-            )
-        )
-            return TypedResults.NotFound();
-
-        var stream = await service.OpenPackageAsync(
-            identity,
-            HttpMethods.IsGet(http.Request.Method),
-            ct
-        );
-        return stream is null
-            ? TypedResults.NotFound()
-            : TypedResults.File(stream, "application/octet-stream", fileName);
-    }
+    internal sealed record RegistrationHive(string Path, bool IncludeSemVer2);
 }
