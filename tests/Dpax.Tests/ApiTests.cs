@@ -148,6 +148,58 @@ public class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.DoesNotContain(serviceIndex.Resources, resource =>
             resource.Type.StartsWith("ReportAbuseUriTemplate", StringComparison.Ordinal)
         );
+        Assert.DoesNotContain(serviceIndex.Resources, resource =>
+            resource.Type == "VulnerabilityInfo/6.7.0"
+        );
+    }
+
+    [Fact]
+    public async Task ServiceIndex_ExposesConfiguredVulnerabilitySnapshot()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var directory = Directory.CreateTempSubdirectory("Dpax.Advisories.");
+        try
+        {
+            string path = Path.Combine(directory.FullName, "advisories.json");
+            await File.WriteAllTextAsync(
+                path,
+                """
+                {
+                  "Example": [
+                    { "url": "https://example.test/1", "severity": 1, "versions": "[1.0.0, 2.0.0)" },
+                    { "url": "https://example.test/2", "severity": 2, "versions": "[2.0.0, )" }
+                  ]
+                }
+                """,
+                ct
+            );
+            using var factory = _factory.WithWebHostBuilder(builder =>
+                builder.UseSetting("VulnerabilityInfo:AdvisoryFile", path)
+            );
+            using var client = factory.CreateClient();
+            var serviceIndex = await client.GetFromJsonAsync<ServiceIndexDto>("/v3/index.json", ct);
+            Assert.NotNull(serviceIndex);
+            var resource = Assert.Single(serviceIndex.Resources, resource =>
+                resource.Type == "VulnerabilityInfo/6.7.0"
+            );
+            using var index = JsonDocument.Parse(await client.GetStringAsync(resource.Id, ct));
+            var entry = Assert.Single(index.RootElement.EnumerateArray());
+            Assert.Equal("base", entry.GetProperty("@name").GetString());
+            Assert.True(entry.GetProperty("@updated").TryGetDateTimeOffset(out _));
+
+            var pageUrl = new Uri(entry.GetProperty("@id").GetString()!, UriKind.Absolute);
+            using var page = JsonDocument.Parse(await client.GetStringAsync(pageUrl, ct));
+            var advisories = page.RootElement.GetProperty("example").EnumerateArray().ToArray();
+            Assert.Equal(
+                new[] { 2, 1 },
+                advisories.Select(advisory => advisory.GetProperty("severity").GetInt32())
+            );
+            Assert.Equal("[2.0.0, )", advisories[0].GetProperty("versions").GetString());
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     [Fact]
