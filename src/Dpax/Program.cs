@@ -1,5 +1,6 @@
 using Dpax.Endpoints;
 using Dpax.Extensions;
+using Dpax.Identity;
 using Dpax.Persistence;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.ResponseCompression;
@@ -23,6 +24,12 @@ await using (var scope = app.Services.CreateAsyncScope())
 {
     var database = scope.ServiceProvider.GetRequiredService<DpaxDbContext>();
     await database.Database.MigrateAsync();
+    await AdminBootstrap.SeedAsync(
+        scope.ServiceProvider,
+        app.Configuration,
+        app.Logger,
+        app.Lifetime.ApplicationStopping
+    );
 }
 
 if (app.Environment.IsDevelopment())
