@@ -15,6 +15,18 @@ public class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
+    public async Task IdentityRegister_WithoutCredentials_ReturnsUnauthorized()
+    {
+        using var response = await _client.PostAsJsonAsync(
+            "/api/identity/register",
+            new { email = "", password = "" },
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
     public async Task ServiceIndex_ReturnsEndpoints()
     {
         var response = await _client.GetAsync(
