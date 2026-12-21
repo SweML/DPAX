@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -79,7 +80,17 @@ public sealed class AdminBootstrapTests
             root.WithWebHostBuilder(builder =>
             {
                 builder.UseSetting("ConnectionStrings:Dpax", connectionString);
-                builder.UseSetting("AdminBootstrap:GeneratePassword", "true");
+                builder.ConfigureAppConfiguration(
+                    (_, configuration) =>
+                        configuration.AddInMemoryCollection(
+                            new Dictionary<string, string?>
+                            {
+                                ["AdminBootstrap:Email"] = "",
+                                ["AdminBootstrap:Password"] = "",
+                                ["AdminBootstrap:GeneratePassword"] = "true",
+                            }
+                        )
+                );
                 builder.ConfigureLogging(logging =>
                     logging.ClearProviders().AddProvider(credentialsLog)
                 );
@@ -126,8 +137,17 @@ public sealed class AdminBootstrapTests
             new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             {
                 builder.UseSetting("ConnectionStrings:Dpax", connectionString);
-                builder.UseSetting("AdminBootstrap:Email", adminEmail);
-                builder.UseSetting("AdminBootstrap:Password", password);
+                builder.ConfigureAppConfiguration(
+                    (_, configuration) =>
+                        configuration.AddInMemoryCollection(
+                            new Dictionary<string, string?>
+                            {
+                                ["AdminBootstrap:Email"] = adminEmail,
+                                ["AdminBootstrap:Password"] = password,
+                                ["AdminBootstrap:GeneratePassword"] = "false",
+                            }
+                        )
+                );
             });
     }
 
