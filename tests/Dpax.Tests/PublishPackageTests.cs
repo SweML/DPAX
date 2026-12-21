@@ -7,12 +7,15 @@ using System.Xml.Linq;
 using Dpax.Configuration;
 using Dpax.Dtos;
 using Dpax.Persistence;
+using Dpax.Persistence.Entities;
 using Dpax.Results;
 using Dpax.Services;
 using Dpax.Services.Package;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -52,6 +55,17 @@ public sealed class PublishPackageTests : IDisposable
             {
                 builder.UseSetting("ConnectionStrings:Dpax", _connectionString);
                 builder.UseSetting("Publishing:ApiKey", ApiKey);
+                builder.ConfigureAppConfiguration(
+                    (_, configuration) =>
+                        configuration.AddInMemoryCollection(
+                            new Dictionary<string, string?>
+                            {
+                                ["AdminBootstrap:Email"] = "",
+                                ["AdminBootstrap:Password"] = "",
+                                ["AdminBootstrap:GeneratePassword"] = "false",
+                            }
+                        )
+                );
                 builder.ConfigureServices(services =>
                 {
                     services.RemoveAll<IStorageService>();
@@ -60,6 +74,285 @@ public sealed class PublishPackageTests : IDisposable
             }
         );
         _client = CreateHttpsClient(_factory);
+    }
+
+    [Fact]
+    public async Task PackageRegistry_ReturnsSummaryAndVersionDetailsSeparately()
+    {
+        var listedPackage = new Package
+        {
+            NormalizedId = "example",
+            DisplayId = "Example",
+            Versions =
+            [
+                CreateVersion("1.9.0"),
+                CreateVersion("1.10.0"),
+                CreateVersion("2.0.0", listed: false),
+            ],
+        };
+        _database.Packages.AddRange(
+            listedPackage,
+            new Package
+            {
+                NormalizedId = "hidden",
+                DisplayId = "Hidden",
+                Versions = [CreateVersion("1.0.0", listed: false)],
+            }
+        );
+        await _database.SaveChangesAsync(Ct);
+
+        const string email = "reader@example.com";
+        const string password = "Test-password1!";
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<
+            UserManager<IdentityUser>
+        >();
+        var user = new IdentityUser(email) { Email = email };
+        Assert.True((await users.CreateAsync(user, password)).Succeeded);
+
+        using var login = await _client.PostAsJsonAsync(
+            "/identity/login?useCookies=true",
+            new { email, password },
+            Ct
+        );
+        login.EnsureSuccessStatusCode();
+
+        using var packages = JsonDocument.Parse(
+            await _client.GetStringAsync("/packages", Ct)
+        );
+        var index = packages.RootElement.EnumerateArray().ToArray();
+        Assert.Equal(2, index.Length);
+        Assert.Equal(
+            JsonValueKind.Null,
+            index[1].GetProperty("version").ValueKind
+        );
+        var summary = index[0].GetProperty("version");
+        Assert.Equal(4, summary.EnumerateObject().Count());
+        Assert.Equal("1.10.0", summary.GetProperty("version").GetString());
+        Assert.NotEqual(
+            default,
+            summary.GetProperty("publishedAtUtc").GetDateTimeOffset()
+        );
+
+        using var packageDocument = JsonDocument.Parse(
+            await _client.GetStringAsync($"/packages/{listedPackage.Id}", Ct)
+        );
+        var package = packageDocument.RootElement;
+        Assert.Equal(listedPackage.Id, package.GetProperty("id").GetGuid());
+        Assert.Equal("Example", package.GetProperty("name").GetString());
+
+        var latest = package.GetProperty("version");
+        Assert.Equal(
+            "1.10.0",
+            latest.GetProperty("normalizedVersion").GetString()
+        );
+        Assert.Equal(
+            "Author of 1.10.0",
+            latest.GetProperty("authors").GetString()
+        );
+        Assert.Equal("Example 1.10.0", latest.GetProperty("title").GetString());
+        Assert.Equal(
+            "Example package",
+            latest.GetProperty("description").GetString()
+        );
+        Assert.Equal("tag1.10.0", latest.GetProperty("tags").GetString());
+
+        var unlistedPackageId = index[1].GetProperty("id").GetGuid();
+        using var unlistedPackage = JsonDocument.Parse(
+            await _client.GetStringAsync($"/packages/{unlistedPackageId}", Ct)
+        );
+        Assert.Equal(
+            JsonValueKind.Null,
+            unlistedPackage.RootElement.GetProperty("version").ValueKind
+        );
+
+        using var versions = JsonDocument.Parse(
+            await _client.GetStringAsync(
+                $"/packages/{listedPackage.Id}/versions",
+                Ct
+            )
+        );
+        Assert.Collection(
+            versions.RootElement.EnumerateArray(),
+            version => AssertVersion(version, "2.0.0", listed: false),
+            version => AssertVersion(version, "1.10.0", listed: true),
+            version => AssertVersion(version, "1.9.0", listed: true)
+        );
+
+        Assert.Equal(
+            versions.RootElement[1].GetProperty("id").GetGuid(),
+            latest.GetProperty("id").GetGuid()
+        );
+        var unlistedVersionId = versions
+            .RootElement[0]
+            .GetProperty("id")
+            .GetGuid();
+        using var details = JsonDocument.Parse(
+            await _client.GetStringAsync(
+                $"/packages/{listedPackage.Id}/versions/{unlistedVersionId}",
+                Ct
+            )
+        );
+        Assert.Equal(
+            "Example package",
+            details.RootElement.GetProperty("description").GetString()
+        );
+        Assert.False(details.RootElement.GetProperty("isListed").GetBoolean());
+        Assert.Equal(
+            "Example",
+            details.RootElement.GetProperty("packageName").GetString()
+        );
+        Assert.False(details.RootElement.TryGetProperty("title", out _));
+        Assert.False(details.RootElement.TryGetProperty("authors", out _));
+
+        static void AssertVersion(
+            JsonElement version,
+            string normalizedVersion,
+            bool listed
+        )
+        {
+            Assert.Equal(
+                normalizedVersion,
+                version.GetProperty("version").GetString()
+            );
+            Assert.Equal(listed, version.GetProperty("isListed").GetBoolean());
+            Assert.Equal(5, version.EnumerateObject().Count());
+            Assert.NotEqual(
+                default,
+                version.GetProperty("publishedAtUtc").GetDateTimeOffset()
+            );
+            Assert.Equal(0, version.GetProperty("downloadCount").GetInt64());
+        }
+
+        static PackageVersion CreateVersion(
+            string version,
+            bool listed = true
+        ) =>
+            new()
+            {
+                Version = version,
+                NormalizedVersion = version,
+                Authors = $"Author of {version}",
+                Title = $"Example {version}",
+                Description = "Example package",
+                Tags = $"tag{version}",
+                IsListed = listed,
+            };
+    }
+
+    [Fact]
+    public async Task PackageRegistry_OnlyAdminsCanSetVersionListing()
+    {
+        var version = new PackageVersion
+        {
+            Version = "1.0.0",
+            NormalizedVersion = "1.0.0",
+            Authors = "Example author",
+            Description = "Example package",
+        };
+        var package = new Package
+        {
+            NormalizedId = "example",
+            DisplayId = "Example",
+            Versions = [version],
+        };
+        _database.Packages.Add(package);
+        await _database.SaveChangesAsync(Ct);
+
+        var path = $"/packages/{package.Id}/versions/{version.Id}";
+        _client.DefaultRequestHeaders.Remove(ApiKeyHeader);
+        using var anonymous = await _client.PatchAsJsonAsync(
+            path,
+            new { isListed = false },
+            Ct
+        );
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+
+        const string password = "Test-password1!";
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<
+            UserManager<IdentityUser>
+        >();
+        var roles = scope.ServiceProvider.GetRequiredService<
+            RoleManager<IdentityRole>
+        >();
+        Assert.True(
+            (await roles.CreateAsync(new IdentityRole("Admin"))).Succeeded
+        );
+
+        const string email = "manager@example.com";
+        var user = new IdentityUser(email) { Email = email };
+        Assert.True((await users.CreateAsync(user, password)).Succeeded);
+        await SignInAsync();
+        using (
+            var session = JsonDocument.Parse(
+                await _client.GetStringAsync("/identity/me", Ct)
+            )
+        )
+            Assert.False(
+                session.RootElement.GetProperty("isAdmin").GetBoolean()
+            );
+
+        using var forbidden = await _client.PatchAsJsonAsync(
+            path,
+            new { isListed = false },
+            Ct
+        );
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+
+        Assert.True((await users.AddToRoleAsync(user, "Admin")).Succeeded);
+        await SignInAsync();
+        using (
+            var session = JsonDocument.Parse(
+                await _client.GetStringAsync("/identity/me", Ct)
+            )
+        )
+            Assert.True(
+                session.RootElement.GetProperty("isAdmin").GetBoolean()
+            );
+
+        using var invalid = await _client.PatchAsJsonAsync(path, new { }, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        using var missing = await _client.PatchAsJsonAsync(
+            $"/packages/{Guid.NewGuid()}/versions/{version.Id}",
+            new { isListed = false },
+            Ct
+        );
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.True(await IsListedAsync());
+
+        await SetListingAsync(false);
+        await SetListingAsync(false);
+        Assert.False(await IsListedAsync());
+
+        await SetListingAsync(true);
+        Assert.True(await IsListedAsync());
+
+        async Task SignInAsync()
+        {
+            using var response = await _client.PostAsJsonAsync(
+                "/identity/login?useCookies=true",
+                new { email, password },
+                Ct
+            );
+            response.EnsureSuccessStatusCode();
+        }
+
+        async Task SetListingAsync(bool isListed)
+        {
+            using var response = await _client.PatchAsJsonAsync(
+                path,
+                new { isListed },
+                Ct
+            );
+            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        }
+
+        Task<bool> IsListedAsync() =>
+            _database
+                .PackageVersions.Where(row => row.Id == version.Id)
+                .Select(row => row.IsListed)
+                .SingleAsync(Ct);
     }
 
     [Fact]

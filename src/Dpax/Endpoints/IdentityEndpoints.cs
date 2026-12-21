@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Dpax.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -63,11 +64,12 @@ public static class IdentityEndpoints
                         id = user.FindFirstValue(ClaimTypes.NameIdentifier),
                         email = user.FindFirstValue(ClaimTypes.Email),
                         userName = user.Identity?.Name,
+                        isAdmin = user.IsInRole(IdentityRoles.Admin),
                     }
                 ))
             .WithSummary("Get the current user")
             .WithDescription(
-                "Returns the authenticated user's ID, email, and username."
+                "Returns the authenticated user's ID, email, username, and admin status."
             )
             .Produces(StatusCodes.Status401Unauthorized)
             .RequireAuthorization();

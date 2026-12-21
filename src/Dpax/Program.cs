@@ -1,4 +1,5 @@
 using Dpax.Endpoints;
+using Dpax.Endpoints.Packages;
 using Dpax.Extensions;
 using Dpax.Identity;
 using Dpax.Persistence;
@@ -53,5 +54,6 @@ app.UseAuthorization();
 
 app.MapNuGetEndpoints();
 app.MapIdentityEndpoints();
+app.MapPackageEndpoints();
 
 app.Run();

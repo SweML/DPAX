@@ -17,23 +17,47 @@ public class PackageService(
     DpaxDbContext database
 )
 {
-    public async Task<bool> SetListingAsync(
+    public Task<bool> SetListingAsync(
         PackageIdentity identity,
         bool listed,
         CancellationToken ct
     )
     {
         string normalizedId = identity.Id.ToLowerInvariant();
-        int affected = await database
-            .PackageVersions.Where(version =>
+        return SetListingAsync(
+            database.PackageVersions.Where(version =>
                 version.Package.NormalizedId == normalizedId
                 && version.NormalizedVersion == identity.Version
-            )
-            .ExecuteUpdateAsync(
-                setters =>
-                    setters.SetProperty(version => version.IsListed, listed),
-                ct
-            );
+            ),
+            listed,
+            ct
+        );
+    }
+
+    public Task<bool> SetListingAsync(
+        Guid packageId,
+        Guid versionId,
+        bool listed,
+        CancellationToken ct
+    ) =>
+        SetListingAsync(
+            database.PackageVersions.Where(version =>
+                version.PackageId == packageId && version.Id == versionId
+            ),
+            listed,
+            ct
+        );
+
+    private static async Task<bool> SetListingAsync(
+        IQueryable<PackageVersion> versions,
+        bool listed,
+        CancellationToken ct
+    )
+    {
+        int affected = await versions.ExecuteUpdateAsync(
+            setters => setters.SetProperty(version => version.IsListed, listed),
+            ct
+        );
         return affected != 0;
     }
 

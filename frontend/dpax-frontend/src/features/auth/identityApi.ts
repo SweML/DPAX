@@ -2,6 +2,7 @@ export type SessionUser = {
   id: string | null
   email: string | null
   userName: string | null
+  isAdmin: boolean
 }
 
 export type Credentials = {
@@ -49,16 +50,6 @@ export async function signIn(credentials: Credentials) {
     throw await identityError(
       response,
       "Could not sign in. Check your details and try again."
-    )
-  }
-}
-
-export async function register(credentials: Credentials) {
-  const response = await postIdentity("register", credentials)
-  if (!response.ok) {
-    throw await identityError(
-      response,
-      "Could not create your account. Please try again."
     )
   }
 }
