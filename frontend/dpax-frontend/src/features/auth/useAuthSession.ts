@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import * as identity from "./identityApi"
 import type { Credentials, SessionUser } from "./identityApi"
 
@@ -34,19 +34,12 @@ export function useAuthSession() {
     setUser(currentUser)
   }
 
-  async function register(credentials: Credentials) {
-    await identity.register(credentials)
-    try {
-      await signIn(credentials)
-    } catch {
-      throw new Error("Account created. Sign in to continue.")
-    }
-  }
+  const clearSession = useCallback(() => setUser(null), [])
 
   async function signOut() {
     await identity.signOut()
-    setUser(null)
+    clearSession()
   }
 
-  return { user, loading, signIn, register, signOut }
+  return { user, loading, signIn, signOut, clearSession }
 }
