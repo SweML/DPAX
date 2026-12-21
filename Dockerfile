@@ -22,6 +22,7 @@ WORKDIR /app
 
 ENV ASPNETCORE_HTTP_PORTS="" \
     ASPNETCORE_URLS=http://127.0.0.1:8081 \
+    AdminBootstrap__GeneratePassword=true \
     ConnectionStrings__Dpax="Data Source=/data/dpax.db" \
     Storage__RootPath=/data/packages \
     HOME=/data \

@@ -27,6 +27,7 @@ public static class ServiceCollectionExtensions
 
         services
             .AddIdentityApiEndpoints<IdentityUser>()
+            .AddRoles<IdentityRole>()
             .AddEntityFrameworkStores<DpaxDbContext>();
         services.ConfigureApplicationCookie(options =>
             options.Cookie.Path = "/"
