@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 
@@ -6,13 +7,34 @@ namespace Dpax.Endpoints;
 
 public static class IdentityEndpoints
 {
+    private const string _identityResourceName = "/identity";
+    private const string _registerResourcePath =
+        $"{_identityResourceName}/register";
+
     public static IEndpointRouteBuilder MapIdentityEndpoints(
         this IEndpointRouteBuilder endpoints
     )
     {
-        var group = endpoints.MapGroup("/identity").WithTags("Identity");
+        var group = endpoints
+            .MapGroup(_identityResourceName)
+            .WithTags("Identity");
 
-        group.MapIdentityApi<IdentityUser>();
+        group
+            .MapIdentityApi<IdentityUser>()
+            .Add(endpoint =>
+            {
+                if (
+                    endpoint is RouteEndpointBuilder route
+                    && string.Equals(
+                        route.RoutePattern.RawText,
+                        _registerResourcePath,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+                {
+                    endpoint.Metadata.Add(new AuthorizeAttribute());
+                }
+            });
 
         group
             .MapPost(
