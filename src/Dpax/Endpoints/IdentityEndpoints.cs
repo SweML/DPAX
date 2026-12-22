@@ -33,7 +33,9 @@ public static class IdentityEndpoints
                     )
                 )
                 {
-                    endpoint.Metadata.Add(new AuthorizeAttribute());
+                    endpoint.Metadata.Add(
+                        new AuthorizeAttribute { Roles = IdentityRoles.Admin }
+                    );
                 }
             });
 

@@ -167,7 +167,10 @@ body {
 .registry-nav svg {
   @apply hidden size-4 min-[400px]:block;
 }
-.registry-nav a {
+.registry-nav a:hover {
+  @apply bg-muted text-foreground;
+}
+.registry-nav a[aria-current="page"] {
   @apply bg-primary text-primary-foreground;
 }
 .package-split {

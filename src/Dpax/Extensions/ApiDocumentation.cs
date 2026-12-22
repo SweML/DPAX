@@ -79,10 +79,24 @@ internal static class ApiDocumentation
 
                 if (
                     context.Description.RelativePath is { } path
-                    && path.StartsWith("identity/", StringComparison.Ordinal)
+                    && (
+                        path == "users"
+                        || path.StartsWith(
+                            "identity/",
+                            StringComparison.Ordinal
+                        )
+                    )
                 )
                 {
                     DescribeIdentity(operation, method, path);
+                    if (path == "identity/register")
+                        operation.Responses?.TryAdd(
+                            "403",
+                            new OpenApiResponse
+                            {
+                                Description = "Administrator role required.",
+                            }
+                        );
                     if (action.EndpointMetadata.OfType<IAuthorizeData>().Any())
                     {
                         operation.Security =
@@ -150,7 +164,7 @@ internal static class ApiDocumentation
         {
             ("POST", "identity/register") => (
                 "Register an account",
-                "Creates an account using an email address and password."
+                "Administrators can create a regular user account using an email address and password."
             ),
             ("POST", "identity/login") => (
                 "Sign in",

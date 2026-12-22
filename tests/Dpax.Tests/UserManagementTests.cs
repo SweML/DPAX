@@ -1,0 +1,116 @@
+using System.Net;
+using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Configuration;
+
+namespace Dpax.Tests;
+
+public sealed class UserManagementTests
+{
+    [Fact]
+    public async Task OnlyAdminsCanRegisterAndListAccounts()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var connectionString =
+            $"Data Source={Guid.NewGuid():N};Mode=Memory;Cache=Shared;Pooling=False";
+        await using var database = new SqliteConnection(connectionString);
+        await database.OpenAsync(ct);
+        var admin = new
+        {
+            email = "admin@example.test",
+            password = "Test-password1!",
+        };
+        var member = new
+        {
+            email = "member@example.test",
+            password = "Other-password2!",
+        };
+        using var root = new WebApplicationFactory<Program>();
+        using var factory = root.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("ConnectionStrings:Dpax", connectionString);
+            builder.ConfigureAppConfiguration(
+                (_, config) =>
+                    config.AddInMemoryCollection(
+                        new Dictionary<string, string?>
+                        {
+                            ["AdminBootstrap:Email"] = admin.email,
+                            ["AdminBootstrap:Password"] = admin.password,
+                            ["AdminBootstrap:GeneratePassword"] = "false",
+                        }
+                    )
+            );
+        });
+        var options = new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false,
+        };
+        using var client = factory.CreateClient(options);
+        using var other = factory.CreateClient(options);
+        const string login = "/api/identity/login?useCookies=true";
+        const string register = "/api/identity/register";
+        const string users = "/api/users";
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await other.GetAsync(users, ct)).StatusCode
+        );
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await other.PostAsJsonAsync(register, member, ct)).StatusCode
+        );
+        (
+            await client.PostAsJsonAsync(login, admin, ct)
+        ).EnsureSuccessStatusCode();
+        (
+            await client.PostAsJsonAsync(register, member, ct)
+        ).EnsureSuccessStatusCode();
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            (await client.PostAsJsonAsync(register, member, ct)).StatusCode
+        );
+        (
+            await other.PostAsJsonAsync(login, member, ct)
+        ).EnsureSuccessStatusCode();
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await other.GetAsync(users, ct)).StatusCode
+        );
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (
+                await other.PostAsJsonAsync(
+                    register,
+                    new { email = "third@example.test", member.password },
+                    ct
+                )
+            ).StatusCode
+        );
+
+        var accounts = await client.GetFromJsonAsync<JsonElement[]>(users, ct);
+        Assert.NotNull(accounts);
+        Assert.Equal(2, accounts.Length);
+        foreach (var account in accounts)
+        {
+            Assert.Equal(4, account.EnumerateObject().Count());
+            Assert.NotEmpty(account.GetProperty("id").GetString()!);
+            Assert.Equal(
+                account.GetProperty("email").GetString(),
+                account.GetProperty("userName").GetString()
+            );
+        }
+        Assert.Equal(admin.email, accounts[0].GetProperty("email").GetString());
+        Assert.Equal(
+            "Admin",
+            Assert
+                .Single(accounts[0].GetProperty("roles").EnumerateArray())
+                .GetString()
+        );
+        Assert.Equal(
+            member.email,
+            accounts[1].GetProperty("email").GetString()
+        );
+        Assert.Empty(accounts[1].GetProperty("roles").EnumerateArray());
+    }
+}
