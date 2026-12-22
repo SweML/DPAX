@@ -60,3 +60,30 @@ export async function signOut() {
     throw new Error("Could not sign out. Please try again.")
   }
 }
+
+export type UserSummary = {
+  id: string
+  email: string | null
+  userName: string | null
+  roles: string[]
+}
+export async function getUsers(
+  signal: AbortSignal
+): Promise<UserSummary[] | null> {
+  const response = await fetch("/api/users", { signal })
+  if (response.status === 401) return null
+  if (!response.ok) throw new Error("Could not load users.")
+  return response.json()
+}
+export async function createUser(credentials: Credentials) {
+  const response = await postIdentity("register", credentials)
+  if (response.status === 401) return false
+  if (response.status === 403)
+    throw new Error("Only administrators can create users.")
+  if (!response.ok)
+    throw await identityError(
+      response,
+      "Could not create user. Please try again."
+    )
+  return true
+}

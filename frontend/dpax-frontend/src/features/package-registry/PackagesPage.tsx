@@ -1,8 +1,5 @@
 import { useState } from "react"
-import { Search, KeyRound, Users, Box } from "lucide-react"
-import { DpaxBrand } from "@/components/DpaxBrand"
-import { AccountMenu } from "@/features/auth/AccountMenu"
-import type { SessionUser } from "@/features/auth/identityApi"
+import { Box, Search } from "lucide-react"
 import { PackagePage, VersionPage } from "./PackagePage"
 import { getPackages } from "./registryApi"
 import { RegistryNotice } from "./RegistryNotice"
@@ -24,80 +21,27 @@ const packageColumns = [
 ] as const
 
 type PackagesPageProps = {
-  user: SessionUser
   packageId?: string
   versionId?: string
-  onSignOut: () => Promise<void>
+  isAdmin: boolean
   onSessionExpired: () => void
 }
 
 export function PackagesPage({
-  user,
   packageId,
   versionId,
-  onSignOut,
+  isAdmin,
   onSessionExpired,
 }: PackagesPageProps) {
-  const [signingOut, setSigningOut] = useState(false)
-  const [signOutError, setSignOutError] = useState(false)
-
-  async function signOut() {
-    setSigningOut(true)
-    setSignOutError(false)
-    try {
-      await onSignOut()
-    } catch {
-      setSignOutError(true)
-    } finally {
-      setSigningOut(false)
-    }
-  }
-
-  return (
-    <div className="console">
-      <header className="flex h-18 items-center gap-3 border-b bg-card px-4 sm:px-7">
-        <a className="mr-auto" href="/packages">
-          <DpaxBrand />
-        </a>
-        <AccountMenu user={user} signingOut={signingOut} onSignOut={signOut} />
-      </header>
-      <div className="grid min-h-[calc(100dvh-4.5rem)] grid-rows-[auto_1fr] lg:grid-cols-[184px_minmax(0,1fr)] lg:grid-rows-1">
-        <nav className="registry-nav" aria-label="Main">
-          <a aria-current="page" href="/packages">
-            <Box />
-            Packages
-          </a>
-          <button disabled>
-            <KeyRound />
-            API keys
-          </button>
-          <button disabled>
-            <Users />
-            Users
-          </button>
-        </nav>
-        <main className="mx-auto w-[92%] max-w-[1140px] min-w-0 py-7">
-          {signOutError && (
-            <p role="alert" className="mb-4 text-destructive">
-              Could not sign out. Please try again.
-            </p>
-          )}
-          {packageId && versionId ? (
-            <VersionPage
-              packageId={packageId}
-              versionId={versionId}
-              isAdmin={user.isAdmin}
-              onSessionExpired={onSessionExpired}
-            />
-          ) : (
-            <PackageList
-              packageId={packageId}
-              onSessionExpired={onSessionExpired}
-            />
-          )}
-        </main>
-      </div>
-    </div>
+  return packageId && versionId ? (
+    <VersionPage
+      packageId={packageId}
+      versionId={versionId}
+      isAdmin={isAdmin}
+      onSessionExpired={onSessionExpired}
+    />
+  ) : (
+    <PackageList packageId={packageId} onSessionExpired={onSessionExpired} />
   )
 }
 

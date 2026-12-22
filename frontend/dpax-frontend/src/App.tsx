@@ -1,3 +1,5 @@
+import { AppShell } from "@/components/AppShell"
+import { UsersPage } from "@/features/users/UsersPage"
 import { useEffect } from "react"
 import { SignInPage } from "@/features/auth/SignInPage"
 import { useAuthSession } from "@/features/auth/useAuthSession"
@@ -8,17 +10,20 @@ export default function App() {
   const route = window.location.pathname.match(
     /^\/packages(?:\/([^/]+)(?:\/versions\/([^/]+))?)?\/?$/
   )
-  const isPackagesRoute = route !== null
+  const usersActive = Boolean(
+    user?.isAdmin && /^\/users\/?$/.test(window.location.pathname)
+  )
+  const validRoute = route !== null || usersActive
 
   useEffect(() => {
     if (loading) return
 
-    if (user && isPackagesRoute) return
+    if (user && validRoute) return
     const path = user ? "/packages" : "/"
     if (window.location.pathname !== path) {
       window.history.replaceState(null, "", path)
     }
-  }, [isPackagesRoute, loading, user])
+  }, [validRoute, loading, user])
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -27,13 +32,18 @@ export default function App() {
           <p role="status">Checking your session…</p>
         </main>
       ) : user ? (
-        <PackagesPage
-          user={user}
-          packageId={route?.[1]}
-          versionId={route?.[2]}
-          onSignOut={signOut}
-          onSessionExpired={clearSession}
-        />
+        <AppShell user={user} usersActive={usersActive} onSignOut={signOut}>
+          {usersActive ? (
+            <UsersPage currentId={user.id} onSessionExpired={clearSession} />
+          ) : (
+            <PackagesPage
+              isAdmin={user.isAdmin}
+              packageId={route?.[1]}
+              versionId={route?.[2]}
+              onSessionExpired={clearSession}
+            />
+          )}
+        </AppShell>
       ) : (
         <SignInPage onSignIn={signIn} />
       )}
