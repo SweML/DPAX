@@ -1,12 +1,12 @@
 import { useState } from "react"
-import { LogOut, Search } from "lucide-react"
+import { Search, KeyRound, Users, Box } from "lucide-react"
 import { DpaxBrand } from "@/components/DpaxBrand"
-import { Button } from "@/components/ui/button"
+import { AccountMenu } from "@/features/auth/AccountMenu"
 import type { SessionUser } from "@/features/auth/identityApi"
-import { PackagePage } from "./PackagePage"
+import { PackagePage, VersionPage } from "./PackagePage"
 import { getPackages } from "./registryApi"
 import { RegistryNotice } from "./RegistryNotice"
-import { PublishedDate, SortableHeader } from "./RegistryTable"
+import { SortControl } from "./RegistryTable"
 import {
   compareNormalizedVersions,
   compareOptional,
@@ -54,50 +54,59 @@ export function PackagesPage({
   }
 
   return (
-    <>
-      <header className="border-b border-[#e5e0d6] bg-[#fffefa]">
-        <div className="mx-auto flex min-h-17 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
-          <a href="/packages" aria-label="Dpax packages">
-            <DpaxBrand />
-          </a>
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="hidden truncate text-sm text-[#62655d] sm:block">
-              {user.email ?? user.userName}
-            </span>
-            <Button
-              variant="outline"
-              onClick={signOut}
-              disabled={signingOut}
-              className="shrink-0 rounded-lg"
-            >
-              <LogOut aria-hidden="true" />
-              {signingOut ? "Signing out…" : "Sign out"}
-            </Button>
-          </div>
-        </div>
+    <div className="console">
+      <header className="flex h-18 items-center gap-3 border-b bg-card px-4 sm:px-7">
+        <a className="mr-auto" href="/packages">
+          <DpaxBrand />
+        </a>
+        <AccountMenu user={user} signingOut={signingOut} onSignOut={signOut} />
       </header>
-      <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-11">
-        {signOutError && (
-          <p role="alert" className="mb-4 text-sm text-red-700">
-            Could not sign out. Please try again.
-          </p>
-        )}
-        {packageId ? (
-          <PackagePage
-            packageId={packageId}
-            versionId={versionId}
-            isAdmin={user.isAdmin}
-            onSessionExpired={onSessionExpired}
-          />
-        ) : (
-          <PackageList onSessionExpired={onSessionExpired} />
-        )}
-      </main>
-    </>
+      <div className="grid min-h-[calc(100dvh-4.5rem)] grid-rows-[auto_1fr] lg:grid-cols-[184px_minmax(0,1fr)] lg:grid-rows-1">
+        <nav className="registry-nav" aria-label="Main">
+          <a aria-current="page" href="/packages">
+            <Box />
+            Packages
+          </a>
+          <button disabled>
+            <KeyRound />
+            API keys
+          </button>
+          <button disabled>
+            <Users />
+            Users
+          </button>
+        </nav>
+        <main className="mx-auto w-[92%] max-w-[1140px] min-w-0 py-7">
+          {signOutError && (
+            <p role="alert" className="mb-4 text-destructive">
+              Could not sign out. Please try again.
+            </p>
+          )}
+          {packageId && versionId ? (
+            <VersionPage
+              packageId={packageId}
+              versionId={versionId}
+              isAdmin={user.isAdmin}
+              onSessionExpired={onSessionExpired}
+            />
+          ) : (
+            <PackageList
+              packageId={packageId}
+              onSessionExpired={onSessionExpired}
+            />
+          )}
+        </main>
+      </div>
+    </div>
   )
 }
 
-function PackageList({ onSessionExpired }: { onSessionExpired: () => void }) {
+function PackageList({
+  packageId,
+  onSessionExpired,
+}: Pick<PackagesPageProps, "packageId" | "onSessionExpired">) {
+  const [selection, setSelection] = useState(packageId)
+  const [history, setHistory] = useState(Boolean(packageId))
   const { state, retry } = useRegistryData(getPackages, onSessionExpired)
   const [filter, setFilter] = useState("")
   const [listing, setListing] = useState("all")
@@ -152,110 +161,96 @@ function PackageList({ onSessionExpired }: { onSessionExpired: () => void }) {
           })
       : []
 
+  const selected = packages.find((p) => p.id === selection) ?? packages[0]
+  function choose(id?: string) {
+    setSelection(id)
+    window.history.replaceState(
+      null,
+      "",
+      id ? "/packages/" + encodeURIComponent(id) : "/packages"
+    )
+  }
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
-        <h1 className="text-[38px] leading-none font-semibold tracking-[-0.06em]">
-          Packages
-        </h1>
-        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-          <label className="flex h-9 min-w-40 flex-1 items-center gap-2 rounded-md border border-[#dfd9cf] bg-[#fffefa] px-3 text-[#69675f] focus-within:ring-2 focus-within:ring-[#b95a31] sm:w-56 sm:flex-none">
-            <Search size={16} aria-hidden="true" />
-            <input
-              type="search"
-              aria-label="Filter packages"
-              placeholder="Filter packages"
-              value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-              className="min-w-0 flex-1 text-sm text-[#20231f] outline-none"
-            />
-          </label>
-          <select
-            aria-label="Package listing status"
-            value={listing}
-            onChange={(event) => setListing(event.target.value)}
-            className="h-9 max-w-full rounded-md border border-[#dfd9cf] bg-[#fffefa] px-2 text-sm text-[#4f5149] focus-visible:outline-2 focus-visible:outline-[#b95a31]"
-          >
-            <option value="all">Any listing status</option>
-            <option value="listed">Has listed versions</option>
-            <option value="unlisted">No listed versions</option>
-          </select>
-          {(filter || listing !== "all") && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-9"
+      <div className="mb-6 flex items-center gap-3">
+        <h1 className="text-[35px] font-bold tracking-[-0.055em]">Packages</h1>
+        {state.status === "ready" && (
+          <span className="bg-muted px-2 py-1">{packages.length}</span>
+        )}
+      </div>
+      <div className="mb-6 flex flex-wrap items-center gap-2">
+        <label className="mr-auto flex h-10 w-full items-center gap-2 border bg-card px-3 focus-within:ring-1 sm:w-76">
+          <Search size={16} />
+          <input
+            className="min-w-0 flex-1 outline-none"
+            type="search"
+            aria-label="Filter packages"
+            placeholder="Search packages, authors, versions…"
+            value={filter}
+            onChange={(e) => {
+              setFilter(e.target.value)
+              choose()
+            }}
+          />
+        </label>
+        <div className="flex">
+          {["all", "listed", "unlisted"].map((value) => (
+            <button
+              key={value}
+              aria-pressed={listing === value}
+              className="h-10 px-2 capitalize hover:bg-muted aria-pressed:bg-primary aria-pressed:text-primary-foreground sm:px-4"
               onClick={() => {
-                setFilter("")
-                setListing("all")
+                setListing(value)
+                choose()
               }}
             >
-              Clear filters
-            </Button>
-          )}
+              {value}
+            </button>
+          ))}
         </div>
+        <SortControl columns={packageColumns} sort={sort} select={select} />
+        {(filter || listing !== "all") && (
+          <button
+            className="underline"
+            onClick={() => {
+              setFilter("")
+              setListing("all")
+            }}
+          >
+            Clear filters
+          </button>
+        )}
       </div>
-      {state.status === "ready" && packages.length > 0 ? (
-        <div className="overflow-x-auto rounded-lg border border-[#e5e0d6] bg-[#fffefa]">
-          <table className="w-full min-w-[33rem] table-fixed text-sm">
-            <colgroup>
-              <col />
-              <col className="w-[22%]" />
-              <col className="w-[25%]" />
-              <col className="w-29" />
-            </colgroup>
-            <thead className="border-b border-[#e5e0d6] bg-[#f0ebe2]">
-              <tr>
-                {packageColumns.map((column) => (
-                  <SortableHeader
-                    key={column.key}
-                    label={column.label}
-                    direction={
-                      sort.column === column.key ? sort.direction : undefined
-                    }
-                    onSort={() =>
-                      select(
-                        column.key,
-                        column.key === "published" ? "descending" : "ascending"
-                      )
-                    }
-                  />
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#eee8de]">
-              {packages.map((item) => (
-                <tr key={item.id} className="hover:bg-[#fcf7ee]">
-                  <th scope="row" className="p-0 text-left">
-                    <a
-                      href={`/packages/${encodeURIComponent(item.id)}`}
-                      className="block px-3 py-2 font-semibold wrap-anywhere text-[#87401f] hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#b95a31]"
-                    >
-                      {item.name}
-                    </a>
-                  </th>
-                  <td className="px-3 py-1.5 wrap-anywhere text-[#4f5149]">
-                    {item.version ? (
-                      <code className="text-[13px]">
-                        {item.version.version}
-                      </code>
-                    ) : (
-                      <span className="text-xs">Unlisted</span>
-                    )}
-                  </td>
-                  <td
-                    className="truncate px-3 py-1.5 text-[#55574f]"
-                    title={item.version?.authors}
-                  >
-                    {item.version?.authors ?? "—"}
-                  </td>
-                  <td className="px-3 py-1.5 text-xs whitespace-nowrap text-[#55574f]">
-                    <PublishedDate value={item.version?.publishedAtUtc} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {state.status === "ready" &&
+      selection &&
+      !packages.some((p) => p.id === selection) ? (
+        <RegistryNotice item="the package" status="missing" onRetry={retry} />
+      ) : selected ? (
+        <div className="package-split">
+          <div className="package-list">
+            {packages.map((p) => (
+              <button
+                key={p.id}
+                aria-pressed={selected.id === p.id}
+                onClick={() => choose(p.id)}
+              >
+                <Box size={18} className="shrink-0" />
+                <span className="min-w-0 flex-1 font-semibold wrap-anywhere">
+                  {p.name}
+                </span>
+                <code className="max-w-[44%] text-right wrap-anywhere">
+                  {p.version?.version ?? "Unlisted"}
+                </code>
+              </button>
+            ))}
+          </div>
+          <PackagePage
+            key={selected.id}
+            item={selected}
+            history={history}
+            setHistory={setHistory}
+            onSessionExpired={onSessionExpired}
+          />
         </div>
       ) : (
         <RegistryNotice

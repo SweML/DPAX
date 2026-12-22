@@ -20,17 +20,13 @@ export default function App() {
     }
   }, [isPackagesRoute, loading, user])
 
-  if (loading) {
-    return (
-      <main className="grid min-h-screen place-items-center bg-[#f7f6f2] text-sm text-[#62655d]">
-        <p role="status">Checking your session…</p>
-      </main>
-    )
-  }
-
   return (
-    <div className="min-h-screen bg-[#f7f6f2] text-[#20231f]">
-      {user ? (
+    <div className="min-h-screen bg-background text-foreground">
+      {loading ? (
+        <main className="grid min-h-screen place-items-center bg-background text-sm text-muted-foreground">
+          <p role="status">Checking your session…</p>
+        </main>
+      ) : user ? (
         <PackagesPage
           user={user}
           packageId={route?.[1]}

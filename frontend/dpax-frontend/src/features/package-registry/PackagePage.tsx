@@ -1,8 +1,8 @@
 import { useCallback, useState } from "react"
-import { ArrowLeft, ArrowUpRight } from "lucide-react"
+import { ArrowLeft, ArrowUpRight, Plus, Minus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { RegistryNotice } from "./RegistryNotice"
-import { PublishedDate, SortableHeader } from "./RegistryTable"
+import { PublishedDate, SortControl } from "./RegistryTable"
 import {
   compareNormalizedVersions,
   compareOptional,
@@ -15,17 +15,11 @@ import {
   getVersions,
   setVersionListing,
   type PackageDetails,
+  type PackageSummary,
   type PackageVersionDetails,
 } from "./registryApi"
 import { useRegistryData } from "./useRegistryData"
 import { useRegistrySort } from "./useRegistrySort"
-
-type PackagePageProps = {
-  packageId: string
-  versionId?: string
-  isAdmin: boolean
-  onSessionExpired: () => void
-}
 
 const numberFormat = new Intl.NumberFormat()
 const versionColumns = [
@@ -35,189 +29,55 @@ const versionColumns = [
   { key: "downloads", label: "Downloads" },
 ] as const
 
+function revealRelease(element: HTMLDivElement | null) {
+  if (!element) return
+  const panel = element.closest(".panel-scroll")
+  if (panel) {
+    const overflow =
+      element.getBoundingClientRect().bottom -
+      panel.getBoundingClientRect().bottom
+    if (overflow > 0) panel.scrollTop += overflow
+  }
+}
 function ListingStatus({ listed }: { listed: boolean }) {
+  return <span className="text-xs">{listed ? "Listed" : "Unlisted"}</span>
+}
+function Install({ name, version }: { name: string; version: string }) {
   return (
-    <span
-      className={
-        listed
-          ? "rounded-md bg-[#e8efe2] px-2 py-1 text-xs font-medium text-[#395638]"
-          : "rounded-md bg-[#f3e8da] px-2 py-1 text-xs font-medium text-[#75512e]"
-      }
-    >
-      {listed ? "Listed" : "Unlisted"}
-    </span>
+    <div className="my-4">
+      <p className="mb-2 text-muted-foreground">Install with .NET CLI</p>
+      <code className="block bg-background p-3 wrap-anywhere">
+        dotnet add package {name} --version {version}
+      </code>
+    </div>
   )
 }
 
 export function PackagePage({
-  packageId,
-  versionId,
-  isAdmin,
+  item,
+  history,
+  setHistory,
   onSessionExpired,
-}: PackagePageProps) {
-  const packagePath = `/packages/${encodeURIComponent(packageId)}`
-
-  return (
-    <>
-      <a
-        href="/packages"
-        className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-[#74533f] hover:underline"
-      >
-        <ArrowLeft size={16} aria-hidden="true" /> Packages
-      </a>
-      {versionId ? (
-        <VersionPage
-          packageId={packageId}
-          versionId={versionId}
-          packagePath={packagePath}
-          isAdmin={isAdmin}
-          onSessionExpired={onSessionExpired}
-        />
-      ) : (
-        <PackageHistory
-          packageId={packageId}
-          packagePath={packagePath}
-          onSessionExpired={onSessionExpired}
-        />
-      )}
-    </>
-  )
-}
-
-type PackageHistoryProps = {
-  packageId: string
-  packagePath: string
+}: {
+  item: PackageSummary
+  history: boolean
+  setHistory: (value: boolean) => void
   onSessionExpired: () => void
-}
-
-function PackageHistory({
-  packageId,
-  packagePath,
-  onSessionExpired,
-}: PackageHistoryProps) {
+}) {
+  const packageId = item.id
+  const packagePath = "/packages/" + encodeURIComponent(packageId)
   const loadPackage = useCallback(
     (signal: AbortSignal) => getPackage(packageId, signal),
     [packageId]
   )
-  const { state, retry } = useRegistryData(loadPackage, onSessionExpired)
-  const [listing, setListing] = useState("all")
-
-  if (state.status !== "ready")
-    return (
-      <RegistryNotice
-        status={state.status}
-        item="the package"
-        onRetry={retry}
-      />
-    )
-
-  return (
-    <>
-      <h1 className="mb-6 text-[36px] leading-tight font-semibold tracking-[-0.055em] wrap-anywhere">
-        {state.data.name}
-      </h1>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2
-          id="versions-heading"
-          className="text-sm font-semibold text-[#62655d]"
-        >
-          Versions
-        </h2>
-        <select
-          aria-label="Version listing status"
-          value={listing}
-          onChange={(event) => setListing(event.target.value)}
-          className="h-9 rounded-md border border-[#dfd9cf] bg-[#fffefa] px-2 text-sm text-[#4f5149] focus-visible:outline-2 focus-visible:outline-[#b95a31]"
-        >
-          <option value="all">Any listing status</option>
-          <option value="listed">Listed</option>
-          <option value="unlisted">Unlisted</option>
-        </select>
-      </div>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-x-5">
-        <VersionList
-          packageId={packageId}
-          packagePath={packagePath}
-          listing={listing}
-          onSessionExpired={onSessionExpired}
-        />
-        <LatestRelease version={state.data.version} packagePath={packagePath} />
-      </div>
-    </>
-  )
-}
-
-function LatestRelease({
-  version,
-  packagePath,
-}: {
-  version: PackageDetails["version"]
-  packagePath: string
-}) {
-  return (
-    <aside
-      aria-labelledby="latest-release-heading"
-      className="min-w-0 lg:border-l lg:border-[#e5e0d6] lg:pl-5"
-    >
-      <div className="flex h-[34px] items-center border-y border-[#e5e0d6] lg:border-t-transparent">
-        <h2
-          id="latest-release-heading"
-          className="text-xs font-semibold text-[#4f5149]"
-        >
-          Latest listed version
-        </h2>
-      </div>
-      {version ? (
-        <div className="pt-4">
-          {version.id ? (
-            <a
-              href={`${packagePath}/versions/${encodeURIComponent(version.id)}`}
-              className="mb-2 inline-flex max-w-full items-center gap-1.5 text-sm wrap-anywhere text-[#87401f] hover:underline"
-            >
-              <code>{version.normalizedVersion ?? version.version}</code>
-              <ArrowUpRight size={13} className="shrink-0" aria-hidden="true" />
-            </a>
-          ) : (
-            <code className="mb-2 block text-sm wrap-anywhere">
-              {version.version}
-            </code>
-          )}
-          {version.title && (
-            <p className="text-base font-semibold wrap-anywhere">
-              {version.title}
-            </p>
-          )}
-          {version.description && (
-            <p className="mt-1 mb-4 text-sm leading-relaxed wrap-anywhere text-[#55574f]">
-              {version.description}
-            </p>
-          )}
-          <VersionMetadata
-            version={version}
-            authors={version.authors}
-            compact
-          />
-        </div>
-      ) : (
-        <p className="pt-4 text-sm text-[#62655d]">
-          No versions are currently listed.
-        </p>
-      )}
-    </aside>
-  )
-}
-
-function VersionList({
-  packageId,
-  packagePath,
-  listing,
-  onSessionExpired,
-}: PackageHistoryProps & { listing: string }) {
-  const load = useCallback(
+  const loadVersions = useCallback(
     (signal: AbortSignal) => getVersions(packageId, signal),
     [packageId]
   )
-  const { state, retry } = useRegistryData(load, onSessionExpired)
+  const details = useRegistryData(loadPackage, onSessionExpired)
+  const { state, retry } = useRegistryData(loadVersions, onSessionExpired)
+  const [listing, setListing] = useState("all")
+  const [expanded, setExpanded] = useState<string>()
   const { sort, select } = useRegistrySort<
     (typeof versionColumns)[number]["key"]
   >("version", "descending")
@@ -263,88 +123,207 @@ function VersionList({
       : []
 
   return (
-    <section aria-labelledby="versions-heading" className="min-w-0">
-      {state.status === "ready" && versions.length > 0 ? (
-        <div className="overflow-x-auto rounded-lg border border-[#e5e0d6] bg-[#fffefa]">
-          <table className="w-full min-w-[28rem] table-fixed text-sm">
-            <colgroup>
-              <col />
-              <col className="w-26" />
-              <col className="w-29" />
-              <col className="w-26" />
-            </colgroup>
-            <thead className="border-b border-[#e5e0d6] bg-[#f0ebe2]">
-              <tr>
-                {versionColumns.map((column) => (
-                  <SortableHeader
-                    key={column.key}
-                    label={column.label}
-                    direction={
-                      sort.column === column.key ? sort.direction : undefined
-                    }
-                    onSort={() =>
-                      select(
-                        column.key,
-                        column.key === "status" ? "ascending" : "descending"
-                      )
-                    }
-                  />
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#eee8de]">
-              {versions.map((version) => (
-                <tr key={version.id} className="hover:bg-[#fcf7ee]">
-                  <th scope="row" className="p-0 text-left">
-                    <a
-                      href={`${packagePath}/versions/${encodeURIComponent(version.id)}`}
-                      className="block px-3 py-2 font-semibold wrap-anywhere text-[#87401f] hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#b95a31]"
-                    >
-                      <code className="text-[13px]">{version.version}</code>
-                    </a>
-                  </th>
-                  <td className="px-3 py-1.5">
-                    <ListingStatus listed={version.isListed} />
-                  </td>
-                  <td className="px-3 py-1.5 text-xs whitespace-nowrap text-[#55574f]">
-                    <PublishedDate value={version.publishedAtUtc} />
-                  </td>
-                  <td className="px-3 py-1.5 text-[#55574f] tabular-nums">
-                    {version.downloadCount == null
-                      ? "—"
-                      : numberFormat.format(version.downloadCount)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <section className="package-panel" aria-label="Package details">
+      <div>
+        <h2
+          className="truncate font-sans text-xl font-semibold"
+          title={item.name}
+        >
+          {item.name}
+        </h2>
+        <p
+          className="truncate text-muted-foreground"
+          title={item.version?.title ?? undefined}
+        >
+          {item.version?.title || item.version?.authors || "No listed versions"}
+        </p>
+        <div className="mt-3 flex gap-5 border-b">
+          <button
+            className="py-3 aria-pressed:border-b-2"
+            aria-pressed={!history}
+            onClick={() => setHistory(false)}
+          >
+            Overview
+          </button>
+          <button
+            className="py-3 aria-pressed:border-b-2"
+            aria-pressed={history}
+            onClick={() => setHistory(true)}
+          >
+            Versions
+            {state.status === "ready" ? " (" + state.data.length + ")" : ""}
+          </button>
         </div>
-      ) : (
-        <RegistryNotice
-          status={state.status === "ready" ? "empty" : state.status}
-          item="versions"
-          emptyMessage={
-            listing === "all"
-              ? "No versions have been published."
-              : "No versions match your filter."
-          }
-          onRetry={retry}
-        />
-      )}
+      </div>
+      <div className="panel-scroll" key={history ? "history" : "overview"}>
+        {!history ? (
+          details.state.status === "ready" ? (
+            <LatestRelease
+              name={item.name}
+              version={details.state.data.version}
+              packagePath={packagePath}
+            />
+          ) : (
+            <RegistryNotice
+              status={details.state.status}
+              item="the package"
+              onRetry={details.retry}
+            />
+          )
+        ) : (
+          <>
+            <div className="my-3 flex flex-wrap justify-between gap-2">
+              <select
+                className="border bg-card px-2"
+                aria-label="Version listing status"
+                value={listing}
+                onChange={(e) => setListing(e.target.value)}
+              >
+                <option value="all">All versions</option>
+                <option value="listed">Listed</option>
+                <option value="unlisted">Unlisted</option>
+              </select>
+              <SortControl
+                columns={versionColumns}
+                sort={sort}
+                select={select}
+              />
+            </div>
+            {state.status === "ready" && versions.length ? (
+              versions.map((version) => {
+                const open = expanded === version.id
+                return (
+                  <div className="border-b" key={version.id}>
+                    <button
+                      className="grid w-full grid-cols-[1fr_auto] items-center gap-1 px-2 py-3 text-left hover:bg-muted aria-expanded:bg-muted"
+                      aria-expanded={open}
+                      onClick={() => setExpanded(open ? undefined : version.id)}
+                    >
+                      <strong className="flex items-center gap-2 wrap-anywhere">
+                        {open ? <Minus size={14} /> : <Plus size={14} />}
+                        {version.version}
+                      </strong>
+                      <span className="text-right">
+                        <ListingStatus listed={version.isListed} />
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        <PublishedDate value={version.publishedAtUtc} />
+                      </span>
+                      <span className="text-right text-xs text-muted-foreground">
+                        {version.downloadCount == null
+                          ? "—"
+                          : numberFormat.format(version.downloadCount)}{" "}
+                        downloads
+                      </span>
+                    </button>
+                    {open && (
+                      <div ref={revealRelease} className="pb-4">
+                        <Install name={item.name} version={version.version} />
+                        <a
+                          className="inline-flex items-center gap-1 underline"
+                          href={
+                            packagePath +
+                            "/versions/" +
+                            encodeURIComponent(version.id)
+                          }
+                        >
+                          Version details <ArrowUpRight size={14} />
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                )
+              })
+            ) : (
+              <RegistryNotice
+                status={state.status === "ready" ? "empty" : state.status}
+                item="versions"
+                emptyMessage={
+                  listing === "all"
+                    ? "No versions have been published."
+                    : "No versions match your filter."
+                }
+                onRetry={retry}
+              />
+            )}
+          </>
+        )}
+      </div>
     </section>
   )
 }
-
-function VersionPage({
-  packageId,
-  versionId,
+function LatestRelease({
+  name,
+  version,
   packagePath,
-  isAdmin,
-  onSessionExpired,
-}: PackagePageProps & {
-  versionId: string
+}: {
+  name: string
+  version: PackageDetails["version"]
   packagePath: string
 }) {
+  return (
+    <aside aria-labelledby="latest-release-heading">
+      <div className="mt-3 flex h-[34px] items-center">
+        <h2
+          id="latest-release-heading"
+          className="text-xs font-semibold text-muted-foreground"
+        >
+          Latest listed version
+        </h2>
+      </div>
+      {version ? (
+        <div className="pt-4">
+          {version.id ? (
+            <a
+              href={`${packagePath}/versions/${encodeURIComponent(version.id)}`}
+              className="mb-2 inline-flex max-w-full items-center gap-1.5 text-sm wrap-anywhere text-primary hover:underline"
+            >
+              <code>{version.normalizedVersion ?? version.version}</code>
+              <ArrowUpRight size={13} className="shrink-0" aria-hidden="true" />
+            </a>
+          ) : (
+            <code className="mb-2 block text-sm wrap-anywhere">
+              {version.version}
+            </code>
+          )}
+          {version.title && (
+            <p className="text-base font-semibold wrap-anywhere">
+              {version.title}
+            </p>
+          )}
+          {version.description && (
+            <p className="mt-1 mb-4 text-sm leading-relaxed wrap-anywhere text-muted-foreground">
+              {version.description}
+            </p>
+          )}
+          <Install name={name} version={version.version} />
+          <VersionMetadata
+            version={version}
+            authors={version.authors}
+            compact
+          />
+        </div>
+      ) : (
+        <p className="pt-4 text-sm text-muted-foreground">
+          No versions are currently listed.
+        </p>
+      )}
+    </aside>
+  )
+}
+
+export function VersionPage({
+  packageId,
+  versionId,
+  isAdmin,
+  onSessionExpired,
+}: {
+  packageId: string
+  versionId: string
+  isAdmin: boolean
+  onSessionExpired: () => void
+}) {
+  const packagePath = "/packages/" + encodeURIComponent(packageId)
   const load = useCallback(
     (signal: AbortSignal) => getVersion(packageId, versionId, signal),
     [packageId, versionId]
@@ -380,8 +359,9 @@ function VersionPage({
     <>
       <a
         href={packagePath}
-        className="mb-3 block text-sm font-semibold wrap-anywhere text-[#74533f] hover:underline"
+        className="mb-3 flex items-center gap-2 text-sm font-semibold wrap-anywhere text-primary hover:underline"
       >
+        <ArrowLeft size={16} />
         {state.status === "ready" && state.data.packageName
           ? `${state.data.packageName} versions`
           : "Versions"}
@@ -419,23 +399,23 @@ function VersionPage({
             )}
           </div>
           {error && (
-            <p role="alert" className="mb-4 text-sm text-red-700">
+            <p role="alert" className="mb-4 text-sm text-destructive">
               {error}
             </p>
           )}
           <section
             aria-labelledby="details-heading"
-            className="rounded-xl border border-[#e5e0d6] bg-[#fffefa] p-5 sm:p-6"
+            className="rounded-none border border-border bg-card p-5 sm:p-6"
           >
             <h2 id="details-heading" className="text-base font-semibold">
               Version details
             </h2>
             {state.data.description && (
-              <p className="mt-2 text-sm wrap-anywhere text-[#55574f]">
+              <p className="mt-2 text-sm wrap-anywhere text-muted-foreground">
                 {state.data.description}
               </p>
             )}
-            <div className="mt-5 border-t border-[#ebe4da] pt-5">
+            <div className="mt-5 border-t border-border pt-5">
               <VersionMetadata version={state.data} />
             </div>
           </section>
@@ -519,7 +499,7 @@ function Metadata({
   if (!value) return null
   return (
     <div className={wide ? "col-span-full" : undefined}>
-      <dt className="text-xs font-medium text-[#62655d]">{label}</dt>
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
       <dd className="mt-0.5">{value}</dd>
     </div>
   )
