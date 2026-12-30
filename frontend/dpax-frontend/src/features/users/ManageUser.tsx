@@ -2,11 +2,7 @@ import { useState, type FormEvent } from "react"
 import { Dialog } from "@base-ui/react/dialog"
 import { X } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import {
-  manageUser,
-  type AccountAction,
-  type UserSummary,
-} from "@/features/auth/identityApi"
+import { manageUser, type AccountAction, type UserSummary } from "./userApi"
 
 const actions = {
   promote: [

@@ -1,10 +1,11 @@
-using Dpax.Dtos;
+using Dpax.Features.Users.Dtos;
+using Dpax.Identity;
 using Dpax.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using HttpResults = Microsoft.AspNetCore.Http.Results;
 
-namespace Dpax.Identity;
+namespace Dpax.Features.Users;
 
 internal sealed class UserAdministration(
     DpaxDbContext db,

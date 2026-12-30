@@ -2,7 +2,7 @@ using System.Security.Claims;
 using Dpax.Persistence;
 using Microsoft.EntityFrameworkCore;
 
-namespace Dpax.Identity;
+namespace Dpax.Features.Users;
 
 internal sealed class LoginActivityFilter : IEndpointFilter
 {
@@ -34,7 +34,7 @@ internal sealed class LoginActivityFilter : IEndpointFilter
                             user =>
                                 EF.Property<DateTimeOffset?>(
                                     user,
-                                    DpaxDbContext.LastLogin
+                                    UserActivityConfiguration.LastLogin
                                 ),
                             now
                         ),

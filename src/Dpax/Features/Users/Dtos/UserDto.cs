@@ -1,4 +1,4 @@
-namespace Dpax.Dtos;
+namespace Dpax.Features.Users.Dtos;
 
 public sealed record UserDto(
     string Id,
@@ -9,7 +9,3 @@ public sealed record UserDto(
     DateTimeOffset? CreatedAtUtc,
     DateTimeOffset? LastLoginAtUtc
 );
-
-public sealed record UpdateUserRequest(bool? IsAdmin, bool? IsDisabled);
-
-public sealed record ResetUserPasswordRequest(string Password);

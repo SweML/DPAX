@@ -1,4 +1,5 @@
 using Dpax.Features.ApiKeys;
+using Dpax.Features.Users;
 using Dpax.Persistence.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -12,8 +13,6 @@ public sealed class DpaxDbContext(DbContextOptions<DpaxDbContext> options)
     public DbSet<FeedKey> FeedKeys => Set<FeedKey>();
     public DbSet<Package> Packages => Set<Package>();
     public DbSet<PackageVersion> PackageVersions => Set<PackageVersion>();
-    internal const string CreatedAt = "CreatedAtUtc";
-    internal const string LastLogin = "LastLoginAtUtc";
 
     public override Task<int> SaveChangesAsync(
         bool acceptAllChangesOnSuccess,
@@ -25,8 +24,9 @@ public sealed class DpaxDbContext(DbContextOptions<DpaxDbContext> options)
                 .Entries<IdentityUser>()
                 .Where(entry => entry.State == EntityState.Added)
         )
-            entry.Property<DateTimeOffset?>(CreatedAt).CurrentValue =
-                DateTimeOffset.UtcNow;
+            entry
+                .Property<DateTimeOffset?>(UserActivityConfiguration.CreatedAt)
+                .CurrentValue = DateTimeOffset.UtcNow;
         return base.SaveChangesAsync(
             acceptAllChangesOnSuccess,
             cancellationToken
@@ -36,12 +36,7 @@ public sealed class DpaxDbContext(DbContextOptions<DpaxDbContext> options)
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
-        modelBuilder
-            .Entity<IdentityUser>()
-            .Property<DateTimeOffset?>(CreatedAt);
-        modelBuilder
-            .Entity<IdentityUser>()
-            .Property<DateTimeOffset?>(LastLogin);
+        modelBuilder.ApplyConfiguration(new UserActivityConfiguration());
 
         modelBuilder.ApplyConfiguration(new FeedKeyConfiguration());
         var packages = modelBuilder.Entity<Package>();

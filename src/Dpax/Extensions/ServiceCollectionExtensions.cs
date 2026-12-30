@@ -1,6 +1,6 @@
 using Dpax.Configuration;
 using Dpax.Features.ApiKeys;
-using Dpax.Identity;
+using Dpax.Features.Users;
 using Dpax.Persistence;
 using Dpax.Services;
 using Dpax.Services.Package;
