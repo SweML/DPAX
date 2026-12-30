@@ -8,12 +8,27 @@ namespace Dpax.Persistence;
 public sealed class DpaxDbContext(DbContextOptions<DpaxDbContext> options)
     : IdentityDbContext<IdentityUser>(options)
 {
+    public DbSet<FeedKey> FeedKeys => Set<FeedKey>();
     public DbSet<Package> Packages => Set<Package>();
     public DbSet<PackageVersion> PackageVersions => Set<PackageVersion>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        var keys = modelBuilder.Entity<FeedKey>();
+        keys.HasIndex(key => key.Digest).IsUnique();
+        keys.Property(key => key.Name).HasMaxLength(100);
+        keys.Property(key => key.Digest).HasMaxLength(64);
+        keys.Property(key => key.CreatedAtUtc)
+            .HasConversion(
+                value => value.UtcTicks,
+                value => new DateTimeOffset(value, TimeSpan.Zero)
+            );
+        keys.Property(key => key.ExpiresAtUtc)
+            .HasConversion(
+                value => value.UtcTicks,
+                value => new DateTimeOffset(value, TimeSpan.Zero)
+            );
         var packages = modelBuilder.Entity<Package>();
         packages.HasKey(package => package.Id);
         packages.Property(package => package.Id).ValueGeneratedNever();

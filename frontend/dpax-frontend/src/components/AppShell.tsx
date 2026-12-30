@@ -7,12 +7,12 @@ import type { SessionUser } from "@/features/auth/identityApi"
 export function AppShell({
   user,
   onSignOut,
-  usersActive,
+  page,
   children,
 }: {
   user: SessionUser
   onSignOut: () => Promise<void>
-  usersActive: boolean
+  page: "packages" | "users" | "api-keys"
   children: ReactNode
 }) {
   const [signingOut, setSigningOut] = useState(false)
@@ -40,16 +40,26 @@ export function AppShell({
       </header>
       <div className="grid min-h-[calc(100dvh-4.5rem)] grid-rows-[auto_1fr] lg:grid-cols-[184px_minmax(0,1fr)] lg:grid-rows-1">
         <nav className="registry-nav" aria-label="Main">
-          <a aria-current={!usersActive ? "page" : undefined} href="/packages">
+          <a
+            aria-current={page === "packages" ? "page" : undefined}
+            href="/packages"
+          >
             <Box />
             Packages
           </a>
-          <button disabled>
-            <KeyRound />
-            API keys
-          </button>
           {user.isAdmin && (
-            <a href="/users" aria-current={usersActive ? "page" : undefined}>
+            <a
+              href="/api-keys"
+              aria-current={page === "api-keys" ? "page" : undefined}
+            >
+              <KeyRound /> API keys
+            </a>
+          )}
+          {user.isAdmin && (
+            <a
+              href="/users"
+              aria-current={page === "users" ? "page" : undefined}
+            >
               <Users /> Users
             </a>
           )}
