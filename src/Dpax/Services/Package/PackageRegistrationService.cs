@@ -1,4 +1,4 @@
-using Dpax.Dtos;
+using Dpax.Features.Packages;
 using Dpax.Persistence;
 using Dpax.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -8,77 +8,48 @@ namespace Dpax.Services.Package;
 
 public sealed class PackageRegistrationService(DpaxDbContext database)
 {
-    public async Task<RegistrationIndexDto?> GetIndexAsync(
+    public async Task<IReadOnlyList<PackageVersionMetadata>> GetVersionsAsync(
         string id,
-        string registrationBaseUrl,
-        string contentBaseUrl,
         CancellationToken ct
     )
     {
-        var versions = await VersionsFor(id).ToListAsync(ct);
-        if (versions.Count == 0)
-            return null;
-
-        var sorted = versions
+        var versions = await Project(VersionsFor(id)).ToListAsync(ct);
+        return versions
             .OrderBy(
                 version => NuGetVersion.Parse(version.NormalizedVersion),
                 VersionComparer.VersionRelease
             )
             .ToArray();
-        var page = new RegistrationPageDto(
-            registrationBaseUrl + id.ToLowerInvariant() + "/index.json#page",
-            sorted.Length,
-            sorted[0].NormalizedVersion,
-            sorted[^1].NormalizedVersion,
-            [
-                .. sorted.Select(version =>
-                    CreateLeaf(version, registrationBaseUrl, contentBaseUrl)
-                ),
-            ]
-        );
-        return new RegistrationIndexDto(1, [page]);
     }
 
-    public async Task<RegistrationLeafDto?> GetLeafAsync(
+    public Task<PackageVersionMetadata?> GetVersionAsync(
         PackageIdentity identity,
-        string registrationBaseUrl,
-        string contentBaseUrl,
         CancellationToken ct
-    )
-    {
-        var entry = await VersionsFor(identity.Id)
-            .SingleOrDefaultAsync(
-                version => version.NormalizedVersion == identity.Version,
-                ct
-            );
-        return entry is null
-            ? null
-            : CreateLeaf(entry, registrationBaseUrl, contentBaseUrl);
-    }
+    ) =>
+        Project(
+                VersionsFor(identity.Id)
+                    .Where(version =>
+                        version.NormalizedVersion == identity.Version
+                    )
+            )
+            .SingleOrDefaultAsync(ct);
 
     private IQueryable<PackageVersion> VersionsFor(string id)
     {
         string normalizedId = id.ToLowerInvariant();
         return database
             .PackageVersions.AsNoTracking()
-            .Include(version => version.Package)
             .Where(version => version.Package.NormalizedId == normalizedId);
     }
 
-    private static RegistrationLeafDto CreateLeaf(
-        PackageVersion version,
-        string registrationBaseUrl,
-        string contentBaseUrl
-    )
-    {
-        string id = version.Package.NormalizedId;
-        string normalizedVersion = version.NormalizedVersion;
-        string registration = $"{registrationBaseUrl}{id}/";
-        string leafUrl = registration + normalizedVersion + ".json";
-        var catalogEntry = new CatalogEntryDto(
-            leafUrl + "#catalogEntry",
+    private static IQueryable<PackageVersionMetadata> Project(
+        IQueryable<PackageVersion> versions
+    ) =>
+        versions.Select(version => new PackageVersionMetadata(
             version.Package.DisplayId,
-            NuGetVersion.Parse(version.Version).ToFullString(),
+            version.Package.NormalizedId,
+            version.Version,
+            version.NormalizedVersion,
             version.Authors,
             version.Description,
             version.Title,
@@ -86,14 +57,5 @@ public sealed class PackageRegistrationService(DpaxDbContext database)
             version.ProjectUrl,
             version.IsListed,
             version.PublishedAtUtc
-        );
-        return new RegistrationLeafDto(
-            leafUrl,
-            version.IsListed,
-            version.PublishedAtUtc,
-            registration + "index.json",
-            $"{contentBaseUrl}{id}/{normalizedVersion}/{id}.{normalizedVersion}.nupkg",
-            catalogEntry
-        );
-    }
+        ));
 }

@@ -1,5 +1,4 @@
 using Dpax.Configuration;
-using Dpax.Dtos;
 using Dpax.Persistence;
 using Dpax.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -14,7 +13,7 @@ public sealed class PackageContentService(
     IOptions<PackageOptions> options
 )
 {
-    public async Task<PackageVersionsDto?> GetVersionsAsync(
+    public async Task<IReadOnlyList<string>?> GetVersionsAsync(
         string id,
         CancellationToken ct
     )
@@ -24,11 +23,9 @@ public sealed class PackageContentService(
             .ToListAsync(ct);
         return versions.Count == 0
             ? null
-            : new PackageVersionsDto(
-                versions
-                    .OrderBy(NuGetVersion.Parse, VersionComparer.VersionRelease)
-                    .ToArray()
-            );
+            : versions
+                .OrderBy(NuGetVersion.Parse, VersionComparer.VersionRelease)
+                .ToArray();
     }
 
     public async Task<byte[]?> GetManifestAsync(

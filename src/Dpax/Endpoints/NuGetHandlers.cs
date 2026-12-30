@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using Dpax.Configuration;
 using Dpax.Dtos;
 using Dpax.Extensions;
+using Dpax.Features.Packages;
 using Dpax.IO;
 using Dpax.Results;
 using Dpax.Services;
@@ -53,12 +54,23 @@ public static class NuGetHandlers
         }
 
         var searchResponse = await searchService.SearchPackagesAsync(
-            searchRequestDto,
-            ct,
-            http.HostUrl() + PackageReadEndpoints.RegistrationPath
+            new PackageSearchQuery(
+                searchRequestDto.Q,
+                searchRequestDto.Skip,
+                searchRequestDto.Take,
+                searchRequestDto.Prerelease,
+                searchRequestDto.SemVerLevel,
+                searchRequestDto.PackageType
+            ),
+            ct
         );
 
-        return TypedResults.Ok(searchResponse);
+        return TypedResults.Ok(
+            NuGetSearchResponse.Create(
+                searchResponse,
+                http.HostUrl() + PackageReadEndpoints.RegistrationPath
+            )
+        );
     }
 
     internal static async Task<IResult> Autocomplete(
@@ -77,8 +89,20 @@ public static class NuGetHandlers
             );
         }
 
+        var result = await searchService.AutocompleteAsync(
+            new PackageAutocompleteQuery(
+                request.Q,
+                request.Id,
+                request.Skip,
+                request.Take,
+                request.Prerelease,
+                request.SemVerLevel,
+                request.PackageType
+            ),
+            ct
+        );
         return TypedResults.Ok(
-            await searchService.AutocompleteAsync(request, ct)
+            new AutocompleteResponseDto(result.Data, result.TotalHits)
         );
     }
 

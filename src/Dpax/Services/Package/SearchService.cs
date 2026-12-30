@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using Dpax.Dtos;
+using Dpax.Features.Packages;
 using Dpax.Persistence;
 using Dpax.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -14,36 +14,35 @@ public class SearchService(
 {
     private const int MaxPageSize = 1000;
 
-    public async Task<SearchResponseDto> SearchPackagesAsync(
-        SearchRequestDto searchRequestDto,
-        CancellationToken ct,
-        string? registrationBaseUrl = null
+    public async Task<PackageSearchPage> SearchPackagesAsync(
+        PackageSearchQuery options,
+        CancellationToken ct
     )
     {
         ArgumentOutOfRangeException.ThrowIfNegative(
-            searchRequestDto.Skip,
-            nameof(searchRequestDto.Skip)
+            options.Skip,
+            nameof(options.Skip)
         );
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(
-            searchRequestDto.Take,
-            nameof(searchRequestDto.Take)
+            options.Take,
+            nameof(options.Take)
         );
         ct.ThrowIfCancellationRequested();
 
         long startedAt = Stopwatch.GetTimestamp();
-        int take = Math.Min(searchRequestDto.Take, MaxPageSize);
-        var query = searchRequestDto.Q?.Trim().ToLowerInvariant();
+        int take = Math.Min(options.Take, MaxPageSize);
+        var query = options.Q?.Trim().ToLowerInvariant();
         var eligibleVersions = EligibleVersions(
-            searchRequestDto.Prerelease,
-            searchRequestDto.SemVerLevel
+            options.Prerelease,
+            options.SemVerLevel
         );
         var candidatePackages = MatchingPackages(query, eligibleVersions);
 
         var (totalHits, page) = await PagePackagesAsync(
             candidatePackages,
             eligibleVersions,
-            searchRequestDto.PackageType,
-            searchRequestDto.Skip,
+            options.PackageType,
+            options.Skip,
             take,
             ct
         );
@@ -62,9 +61,11 @@ public class SearchService(
         var packages = await projection.ToListAsync(ct);
 
         var data = packages
-            .Select(package =>
-            {
-                var versions = package
+            .Select(package => new PackageSearchMatch(
+                package.DisplayId,
+                package.NormalizedId,
+                package.TotalDownloads,
+                package
                     .Versions.Select(entry =>
                         (
                             Entry: entry,
@@ -75,45 +76,19 @@ public class SearchService(
                         item => item.Version,
                         VersionComparer.VersionRelease
                     )
-                    .ToArray();
-                var latest = versions[^1];
-                string registration =
-                    $"{registrationBaseUrl}{package.NormalizedId}/";
-                return new SearchResultDto
-                {
-                    Id = package.DisplayId,
-                    Version = latest.Version.ToFullString(),
-                    Description = latest.Entry.Description,
-                    Title = latest.Entry.Title,
-                    ProjectUrl = latest.Entry.ProjectUrl,
-                    Registration = registration + "index.json",
-                    Versions = versions
-                        .Select(item => new SearchVersionDto
-                        {
-                            Id =
-                                registration
-                                + item.Entry.NormalizedVersion
-                                + ".json",
-                            Version = item.Version.ToFullString(),
-                            Downloads = item.Entry.DownloadCount,
-                        })
-                        .ToArray(),
-                    TotalDownloads = package.TotalDownloads,
-                    PackageTypes = (latest.Entry.PackageTypes ?? [])
-                        .Select(name => new PackageTypeDto { Name = name })
-                        .ToArray(),
-                    Authors = latest.Entry.Authors.Split(
-                        [',', ';'],
-                        StringSplitOptions.RemoveEmptyEntries
-                            | StringSplitOptions.TrimEntries
-                    ),
-                    Tags = (latest.Entry.Tags ?? string.Empty).Split(
-                        [' ', ';', '\t', '\r', '\n'],
-                        StringSplitOptions.RemoveEmptyEntries
-                            | StringSplitOptions.TrimEntries
-                    ),
-                };
-            })
+                    .Select(item => new PackageSearchVersion(
+                        item.Version.ToFullString(),
+                        item.Entry.NormalizedVersion,
+                        item.Entry.DownloadCount,
+                        item.Entry.Description,
+                        item.Entry.Title,
+                        item.Entry.ProjectUrl,
+                        item.Entry.Authors,
+                        item.Entry.Tags,
+                        item.Entry.PackageTypes ?? []
+                    ))
+                    .ToArray()
+            ))
             .ToList();
 
         logger.LogDebug(
@@ -123,12 +98,12 @@ public class SearchService(
             data.Count,
             totalHits,
             query,
-            searchRequestDto.Skip,
+            options.Skip,
             take,
-            searchRequestDto.Prerelease
+            options.Prerelease
         );
 
-        return new SearchResponseDto { TotalHits = totalHits, Data = data };
+        return new PackageSearchPage(totalHits, data);
     }
 
     private static async Task<(
@@ -195,8 +170,8 @@ public class SearchService(
         );
     }
 
-    public async Task<AutocompleteResponseDto> AutocompleteAsync(
-        AutocompleteRequestDto request,
+    public async Task<PackageAutocompleteResult> AutocompleteAsync(
+        PackageAutocompleteQuery request,
         CancellationToken ct
     )
     {
@@ -218,7 +193,7 @@ public class SearchService(
                 .OrderBy(version => version, VersionComparer.VersionRelease)
                 .Select(version => version.ToFullString())
                 .ToArray();
-            return new AutocompleteResponseDto(sorted);
+            return new PackageAutocompleteResult(sorted);
         }
 
         var packages = MatchingPackages(
@@ -234,7 +209,7 @@ public class SearchService(
             ct
         );
 
-        return new AutocompleteResponseDto(
+        return new PackageAutocompleteResult(
             await page.Select(package => package.DisplayId).ToListAsync(ct),
             total
         );

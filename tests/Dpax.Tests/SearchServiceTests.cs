@@ -1,4 +1,4 @@
-using Dpax.Dtos;
+using Dpax.Features.Packages;
 using Dpax.Persistence;
 using Dpax.Persistence.Entities;
 using Dpax.Services.Package;
@@ -55,16 +55,17 @@ public sealed class SearchServiceTests : IAsyncLifetime
         await _database.SaveChangesAsync(Ct);
 
         var response = await _service.SearchPackagesAsync(
-            new SearchRequestDto(Q: " ExAmPlE ", Prerelease: prerelease),
+            new PackageSearchQuery(Q: " ExAmPlE ", Prerelease: prerelease),
             Ct
         );
 
         Assert.Equal(1, response.TotalHits);
         var result = Assert.Single(response.Data);
         Assert.Equal("Example", result.Id);
-        Assert.Equal(expectedVersion, result.Version);
-        Assert.Equal($"Description {expectedVersion}", result.Description);
-        Assert.Equal(new[] { "Alice", "Bob" }, result.Authors);
+        var latest = result.Versions[^1];
+        Assert.Equal(expectedVersion, latest.Version);
+        Assert.Equal($"Description {expectedVersion}", latest.Description);
+        Assert.Equal("Alice, Bob", latest.Authors);
         Assert.Equal(100L, result.TotalDownloads);
     }
 
@@ -79,7 +80,7 @@ public sealed class SearchServiceTests : IAsyncLifetime
         await _database.SaveChangesAsync(Ct);
 
         var response = await _service.SearchPackagesAsync(
-            new SearchRequestDto(Skip: 1, Take: 2000),
+            new PackageSearchQuery(Skip: 1, Take: 2000),
             Ct
         );
 
@@ -101,7 +102,7 @@ public sealed class SearchServiceTests : IAsyncLifetime
     {
         var error = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
             _service.SearchPackagesAsync(
-                new SearchRequestDto(Skip: skip, Take: take),
+                new PackageSearchQuery(Skip: skip, Take: take),
                 Ct
             )
         );
@@ -118,7 +119,7 @@ public sealed class SearchServiceTests : IAsyncLifetime
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             _service.SearchPackagesAsync(
-                new SearchRequestDto(),
+                new PackageSearchQuery(),
                 cancellation.Token
             )
         );
