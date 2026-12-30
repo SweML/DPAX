@@ -3,7 +3,7 @@ using Dpax.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
-namespace Dpax.Identity;
+namespace Dpax.Features.Identity;
 
 internal static class AdminBootstrap
 {

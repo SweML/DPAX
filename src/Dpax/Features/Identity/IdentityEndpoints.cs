@@ -1,11 +1,10 @@
 using System.Security.Claims;
 using Dpax.Features.Users;
-using Dpax.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 
-namespace Dpax.Endpoints;
+namespace Dpax.Features.Identity;
 
 public static class IdentityEndpoints
 {
