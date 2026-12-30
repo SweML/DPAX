@@ -18,6 +18,7 @@ public static class IdentityEndpoints
     {
         var group = endpoints
             .MapGroup(_identityResourceName)
+            .AddEndpointFilter<LoginActivityFilter>()
             .WithTags("Identity");
 
         group

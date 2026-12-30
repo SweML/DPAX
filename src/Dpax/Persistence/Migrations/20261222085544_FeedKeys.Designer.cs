@@ -203,12 +203,18 @@ partial class _20261222085544_FeedKeys
                     .IsConcurrencyToken()
                     .HasColumnType("TEXT");
 
+                b.Property<DateTimeOffset?>("CreatedAtUtc")
+                    .HasColumnType("TEXT");
+
                 b.Property<string>("Email")
                     .HasMaxLength(256)
                     .HasColumnType("TEXT");
 
                 b.Property<bool>("EmailConfirmed")
                     .HasColumnType("INTEGER");
+
+                b.Property<DateTimeOffset?>("LastLoginAtUtc")
+                    .HasColumnType("TEXT");
 
                 b.Property<bool>("LockoutEnabled")
                     .HasColumnType("INTEGER");

@@ -52,6 +52,7 @@ app.UsePathBase("/api");
 app.UseHttpsRedirection();
 app.UseRouting();
 app.UseAuthentication();
+app.UseMiddleware<SessionValidationMiddleware>();
 app.UseAuthorization();
 
 app.MapNuGetEndpoints();

@@ -86,6 +86,7 @@ internal static class ApiDocumentation
                             StringComparison.Ordinal
                         )
                         || path == "users"
+                        || path.StartsWith("users/", StringComparison.Ordinal)
                         || path.StartsWith(
                             "identity/",
                             StringComparison.Ordinal
