@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Dpax.Persistence.Entities;
+namespace Dpax.Features.ApiKeys;
 
 public sealed class FeedKey
 {

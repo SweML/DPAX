@@ -1,11 +1,10 @@
 using System.Security.Cryptography;
-using Dpax.Dtos;
+using Dpax.Features.ApiKeys.Dtos;
 using Dpax.Persistence;
-using Dpax.Persistence.Entities;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
-namespace Dpax.Endpoints.ApiKeys;
+namespace Dpax.Features.ApiKeys;
 
 public static class ApiKeyHandlers
 {

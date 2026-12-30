@@ -1,9 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
-using Dpax.Configuration;
 using Microsoft.Extensions.Options;
 
-namespace Dpax.Services.Package;
+namespace Dpax.Features.ApiKeys;
 
 public sealed class PackageWriteAuthorizer(IOptions<PublishingOptions> options)
 {

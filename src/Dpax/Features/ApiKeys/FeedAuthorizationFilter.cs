@@ -1,13 +1,10 @@
 using System.Net.Http.Headers;
 using System.Text;
-using Dpax.Configuration;
 using Dpax.Persistence;
-using Dpax.Persistence.Entities;
-using Dpax.Services.Package;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
-namespace Dpax.Endpoints;
+namespace Dpax.Features.ApiKeys;
 
 internal sealed class FeedAuthorizationFilter(
     PackageWriteAuthorizer authorizer,

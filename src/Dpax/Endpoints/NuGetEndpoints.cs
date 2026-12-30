@@ -1,4 +1,5 @@
 using Dpax.Dtos;
+using Dpax.Features.ApiKeys;
 
 namespace Dpax.Endpoints;
 
