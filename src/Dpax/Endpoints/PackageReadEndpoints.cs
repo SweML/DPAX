@@ -1,8 +1,10 @@
 using Dpax.Dtos;
 using Dpax.Extensions;
+using Dpax.Features.Packages;
 using Dpax.Results;
 using Dpax.Services.Package;
 using Microsoft.AspNetCore.Mvc;
+using NuGet.Versioning;
 
 namespace Dpax.Endpoints;
 
@@ -80,14 +82,22 @@ internal static class PackageReadEndpoints
         CancellationToken ct
     )
     {
+        var versions = await service.GetVersionsAsync(id, ct);
+        if (versions.Count == 0)
+            return TypedResults.NotFound();
+
         var baseUrl = http.HostUrl();
-        var index = await service.GetIndexAsync(
-            id,
-            baseUrl + RegistrationPath,
-            baseUrl + ContentPath,
-            ct
+        var page = new RegistrationPageDto(
+            baseUrl
+                + RegistrationPath
+                + id.ToLowerInvariant()
+                + "/index.json#page",
+            versions.Count,
+            versions[0].NormalizedVersion,
+            versions[^1].NormalizedVersion,
+            [.. versions.Select(version => CreateLeaf(version, baseUrl))]
         );
-        return index is null ? TypedResults.NotFound() : TypedResults.Ok(index);
+        return TypedResults.Ok(new RegistrationIndexDto(1, [page]));
     }
 
     private static async Task<IResult> RegistrationLeaf(
@@ -104,14 +114,41 @@ internal static class PackageReadEndpoints
         )
             return TypedResults.NotFound();
 
-        var baseUrl = http.HostUrl();
-        var leaf = await service.GetLeafAsync(
-            valid.Value,
-            baseUrl + RegistrationPath,
-            baseUrl + ContentPath,
-            ct
+        var entry = await service.GetVersionAsync(valid.Value, ct);
+        return entry is null
+            ? TypedResults.NotFound()
+            : TypedResults.Ok(CreateLeaf(entry, http.HostUrl()));
+    }
+
+    private static RegistrationLeafDto CreateLeaf(
+        PackageVersionMetadata version,
+        string baseUrl
+    )
+    {
+        string id = version.NormalizedId;
+        string normalizedVersion = version.NormalizedVersion;
+        string registration = $"{baseUrl}{RegistrationPath}{id}/";
+        string leafUrl = registration + normalizedVersion + ".json";
+        var catalogEntry = new CatalogEntryDto(
+            leafUrl + "#catalogEntry",
+            version.Id,
+            NuGetVersion.Parse(version.Version).ToFullString(),
+            version.Authors,
+            version.Description,
+            version.Title,
+            version.Tags,
+            version.ProjectUrl,
+            version.IsListed,
+            version.PublishedAtUtc
         );
-        return leaf is null ? TypedResults.NotFound() : TypedResults.Ok(leaf);
+        return new RegistrationLeafDto(
+            leafUrl,
+            version.IsListed,
+            version.PublishedAtUtc,
+            registration + "index.json",
+            $"{baseUrl}{ContentPath}{id}/{normalizedVersion}/{id}.{normalizedVersion}.nupkg",
+            catalogEntry
+        );
     }
 
     private static async Task<IResult> Versions(
@@ -123,7 +160,7 @@ internal static class PackageReadEndpoints
         var versions = await service.GetVersionsAsync(id, ct);
         return versions is null
             ? TypedResults.NotFound()
-            : TypedResults.Ok(versions);
+            : TypedResults.Ok(new PackageVersionsDto(versions));
     }
 
     private static async Task<IResult> Download(
