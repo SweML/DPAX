@@ -1,9 +1,8 @@
-using Dpax.Dtos;
-using Dpax.Identity;
+using Dpax.Features.Users.Dtos;
 using Dpax.Persistence;
 using Microsoft.EntityFrameworkCore;
 
-namespace Dpax.Endpoints.Users;
+namespace Dpax.Features.Users;
 
 public static class UserHandlers
 {
@@ -29,8 +28,14 @@ public static class UserHandlers
                     .ToArray(),
                 user.LockoutEnabled
                     && user.LockoutEnd == DateTimeOffset.MaxValue,
-                EF.Property<DateTimeOffset?>(user, DpaxDbContext.CreatedAt),
-                EF.Property<DateTimeOffset?>(user, DpaxDbContext.LastLogin)
+                EF.Property<DateTimeOffset?>(
+                    user,
+                    UserActivityConfiguration.CreatedAt
+                ),
+                EF.Property<DateTimeOffset?>(
+                    user,
+                    UserActivityConfiguration.LastLogin
+                )
             ))
             .ToListAsync(ct);
 

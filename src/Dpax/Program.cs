@@ -1,8 +1,8 @@
 using Dpax.Endpoints;
 using Dpax.Endpoints.Packages;
-using Dpax.Endpoints.Users;
 using Dpax.Extensions;
 using Dpax.Features.ApiKeys;
+using Dpax.Features.Users;
 using Dpax.Identity;
 using Dpax.Persistence;
 using Microsoft.AspNetCore.HttpOverrides;

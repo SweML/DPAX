@@ -10,11 +10,7 @@ import {
   X,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import {
-  createUser,
-  getUsers,
-  type UserSummary,
-} from "@/features/auth/identityApi"
+import { createUser, getUsers, type UserSummary } from "./userApi"
 import { useRegistryData } from "@/features/package-registry/useRegistryData"
 import { RegistryNotice } from "@/features/package-registry/RegistryNotice"
 import { useRegistrySort } from "@/features/package-registry/useRegistrySort"

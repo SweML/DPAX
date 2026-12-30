@@ -1,6 +1,6 @@
 using Dpax.Identity;
 
-namespace Dpax.Endpoints.Users;
+namespace Dpax.Features.Users;
 
 public static class UserEndpoints
 {

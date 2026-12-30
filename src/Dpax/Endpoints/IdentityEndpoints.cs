@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Dpax.Features.Users;
 using Dpax.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
