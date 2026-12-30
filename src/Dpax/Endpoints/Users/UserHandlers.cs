@@ -1,4 +1,5 @@
 using Dpax.Dtos;
+using Dpax.Identity;
 using Dpax.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,7 +26,31 @@ public static class UserHandlers
                         (_, role) => role.Name!
                     )
                     .OrderBy(name => name)
-                    .ToArray()
+                    .ToArray(),
+                user.LockoutEnabled
+                    && user.LockoutEnd == DateTimeOffset.MaxValue,
+                EF.Property<DateTimeOffset?>(user, DpaxDbContext.CreatedAt),
+                EF.Property<DateTimeOffset?>(user, DpaxDbContext.LastLogin)
             ))
             .ToListAsync(ct);
+
+    internal static Task<IResult> UpdateUserAsync(
+        string id,
+        UpdateUserRequest request,
+        UserAdministration service,
+        CancellationToken ct
+    ) => service.UpdateAsync(id, request, ct);
+
+    internal static Task<IResult> DeleteUserAsync(
+        string id,
+        UserAdministration service,
+        CancellationToken ct
+    ) => service.DeleteAsync(id, ct);
+
+    internal static Task<IResult> ResetPasswordAsync(
+        string id,
+        ResetUserPasswordRequest request,
+        UserAdministration service,
+        CancellationToken ct
+    ) => service.ResetPasswordAsync(id, request.Password, ct);
 }

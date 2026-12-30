@@ -93,7 +93,12 @@ public sealed class UserManagementTests
         Assert.Equal(2, accounts.Length);
         foreach (var account in accounts)
         {
-            Assert.Equal(4, account.EnumerateObject().Count());
+            Assert.Equal(7, account.EnumerateObject().Count());
+            Assert.False(account.GetProperty("isDisabled").GetBoolean());
+            Assert.True(
+                account.GetProperty("createdAtUtc").GetDateTimeOffset()
+                    <= account.GetProperty("lastLoginAtUtc").GetDateTimeOffset()
+            );
             Assert.NotEmpty(account.GetProperty("id").GetString()!);
             Assert.Equal(
                 account.GetProperty("email").GetString(),
@@ -112,5 +117,113 @@ public sealed class UserManagementTests
             accounts[1].GetProperty("email").GetString()
         );
         Assert.Empty(accounts[1].GetProperty("roles").EnumerateArray());
+        var me = users + "/" + accounts[0].GetProperty("id").GetString();
+        var path = users + "/" + accounts[1].GetProperty("id").GetString();
+        Assert.Equal(
+            HttpStatusCode.Conflict,
+            (await client.DeleteAsync(me, ct)).StatusCode
+        );
+        Assert.Equal(
+            HttpStatusCode.Conflict,
+            (
+                await client.PatchAsJsonAsync(me, new { isAdmin = false }, ct)
+            ).StatusCode
+        );
+        Assert.Equal(
+            HttpStatusCode.Conflict,
+            (
+                await client.PatchAsJsonAsync(me, new { isDisabled = true }, ct)
+            ).StatusCode
+        );
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await other.DeleteAsync(me, ct)).StatusCode
+        );
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (
+                await other.PatchAsJsonAsync(path, new { isAdmin = true }, ct)
+            ).StatusCode
+        );
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (
+                await other.PostAsJsonAsync(me + "/password", member, ct)
+            ).StatusCode
+        );
+        (
+            await client.PatchAsJsonAsync(path, new { isAdmin = true }, ct)
+        ).EnsureSuccessStatusCode();
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await other.GetAsync(users, ct)).StatusCode
+        );
+        (
+            await other.PostAsJsonAsync(login, member, ct)
+        ).EnsureSuccessStatusCode();
+        (await other.GetAsync(users, ct)).EnsureSuccessStatusCode();
+        using var bearer = factory.CreateClient(options);
+        var token = await (
+            await bearer.PostAsJsonAsync("/api/identity/login", member, ct)
+        ).Content.ReadFromJsonAsync<JsonElement>(ct);
+        bearer.DefaultRequestHeaders.Authorization = new(
+            "Bearer",
+            token.GetProperty("accessToken").GetString()
+        );
+        (await bearer.GetAsync(users, ct)).EnsureSuccessStatusCode();
+        (
+            await client.PatchAsJsonAsync(path, new { isAdmin = false }, ct)
+        ).EnsureSuccessStatusCode();
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await bearer.GetAsync(users, ct)).StatusCode
+        );
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await other.GetAsync(users, ct)).StatusCode
+        );
+        (
+            await other.PostAsJsonAsync(login, member, ct)
+        ).EnsureSuccessStatusCode();
+        (
+            await client.PatchAsJsonAsync(path, new { isDisabled = true }, ct)
+        ).EnsureSuccessStatusCode();
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await other.GetAsync("/api/identity/me", ct)).StatusCode
+        );
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await other.PostAsJsonAsync(login, member, ct)).StatusCode
+        );
+        (
+            await client.PatchAsJsonAsync(path, new { isDisabled = false }, ct)
+        ).EnsureSuccessStatusCode();
+        (
+            await other.PostAsJsonAsync(login, member, ct)
+        ).EnsureSuccessStatusCode();
+        var replacement = new { member.email, password = "Changed-password3!" };
+        (
+            await client.PostAsJsonAsync(path + "/password", replacement, ct)
+        ).EnsureSuccessStatusCode();
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await other.GetAsync("/api/identity/me", ct)).StatusCode
+        );
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await other.PostAsJsonAsync(login, member, ct)).StatusCode
+        );
+        (
+            await other.PostAsJsonAsync(login, replacement, ct)
+        ).EnsureSuccessStatusCode();
+        (await client.DeleteAsync(path, ct)).EnsureSuccessStatusCode();
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await other.GetAsync("/api/identity/me", ct)).StatusCode
+        );
+        Assert.Single(
+            (await client.GetFromJsonAsync<JsonElement[]>(users, ct))!
+        );
     }
 }

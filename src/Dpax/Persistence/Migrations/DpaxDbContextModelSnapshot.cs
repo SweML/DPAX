@@ -15,7 +15,7 @@ partial class DpaxDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261212094307_AddIdentity";
+    public override string LastMigrationId => "20261222085354_AccountActivity";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -172,12 +172,18 @@ partial class DpaxDbContextModelSnapshot : ModelSnapshot
                     .IsConcurrencyToken()
                     .HasColumnType("TEXT");
 
+                b.Property<DateTimeOffset?>("CreatedAtUtc")
+                    .HasColumnType("TEXT");
+
                 b.Property<string>("Email")
                     .HasMaxLength(256)
                     .HasColumnType("TEXT");
 
                 b.Property<bool>("EmailConfirmed")
                     .HasColumnType("INTEGER");
+
+                b.Property<DateTimeOffset?>("LastLoginAtUtc")
+                    .HasColumnType("TEXT");
 
                 b.Property<bool>("LockoutEnabled")
                     .HasColumnType("INTEGER");

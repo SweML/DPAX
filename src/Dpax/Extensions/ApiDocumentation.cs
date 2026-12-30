@@ -81,6 +81,7 @@ internal static class ApiDocumentation
                     context.Description.RelativePath is { } path
                     && (
                         path == "users"
+                        || path.StartsWith("users/", StringComparison.Ordinal)
                         || path.StartsWith(
                             "identity/",
                             StringComparison.Ordinal

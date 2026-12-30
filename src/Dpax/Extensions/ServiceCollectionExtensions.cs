@@ -1,4 +1,5 @@
 using Dpax.Configuration;
+using Dpax.Identity;
 using Dpax.Persistence;
 using Dpax.Services;
 using Dpax.Services.Package;
@@ -33,6 +34,7 @@ public static class ServiceCollectionExtensions
             options.Cookie.Path = "/"
         );
         services.AddAuthorization();
+        services.AddScoped<UserAdministration>();
 
         services
             .AddOptions<PackageOptions>()
