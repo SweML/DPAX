@@ -1,7 +1,7 @@
 using Dpax.Endpoints;
-using Dpax.Endpoints.Packages;
 using Dpax.Extensions;
 using Dpax.Features.ApiKeys;
+using Dpax.Features.Packages;
 using Dpax.Features.Users;
 using Dpax.Identity;
 using Dpax.NuGet;

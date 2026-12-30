@@ -218,8 +218,7 @@ PublishScripts/
 **/[Pp]ackages/*
 # except build/, which is used as an MSBuild target.
 !**/[Pp]ackages/build/
-# Dpax package endpoints are source files.
-!/src/Dpax/Endpoints/Packages/**
+# Dpax package features are source files.
 !/src/Dpax/Features/Packages/**
 # Uncomment if necessary however generally it will be regenerated when needed
 #!**/[Pp]ackages/repositories.config
