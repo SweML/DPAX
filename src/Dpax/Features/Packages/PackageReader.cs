@@ -1,0 +1,203 @@
+using System.IO.Compression;
+using System.Xml;
+using System.Xml.Linq;
+using Dpax.NuGet.Contracts;
+using Dpax.NuGet.IO;
+using Dpax.Results;
+
+namespace Dpax.Features.Packages;
+
+public static class PackageReader
+{
+    private static XDocument ReadManifest(
+        Stream packageStream,
+        long maximumManifestBytes
+    )
+    {
+        using var archive = new ZipArchive(
+            packageStream,
+            ZipArchiveMode.Read,
+            leaveOpen: true
+        );
+        using var manifestStream = FindManifest(archive, maximumManifestBytes)
+            .Open();
+        using var limitedManifest = new LimitedReadStream(
+            manifestStream,
+            maximumManifestBytes
+        );
+        using var xmlReader = XmlReader.Create(
+            limitedManifest,
+            new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
+                MaxCharactersInDocument = maximumManifestBytes,
+            }
+        );
+
+        return XDocument.Load(xmlReader);
+    }
+
+    internal static async Task<byte[]> ReadManifestBytesAsync(
+        Stream packageStream,
+        long maximumManifestBytes,
+        CancellationToken ct
+    )
+    {
+        using var archive = new ZipArchive(
+            packageStream,
+            ZipArchiveMode.Read,
+            leaveOpen: true
+        );
+        using var manifestStream = FindManifest(archive, maximumManifestBytes)
+            .Open();
+        using var limitedManifest = new LimitedReadStream(
+            manifestStream,
+            maximumManifestBytes
+        );
+        using var result = new MemoryStream();
+        await limitedManifest.CopyToAsync(result, ct);
+        return result.ToArray();
+    }
+
+    private static ZipArchiveEntry FindManifest(
+        ZipArchive archive,
+        long maximumManifestBytes
+    )
+    {
+        var manifests = archive
+            .Entries.Where(entry =>
+                !entry.FullName.Contains('/')
+                && !entry.FullName.Contains('\\')
+                && entry.FullName.EndsWith(
+                    ".nuspec",
+                    StringComparison.OrdinalIgnoreCase
+                )
+            )
+            .ToArray();
+
+        if (manifests.Length != 1)
+        {
+            throw new InvalidDataException(
+                "Package must contain exactly one root .nuspec file."
+            );
+        }
+
+        if (manifests[0].Length > maximumManifestBytes)
+            throw new InvalidDataException(
+                $"Manifest exceeds the limit of {maximumManifestBytes} bytes."
+            );
+
+        return manifests[0];
+    }
+
+    public static Result<PackageMetadata, InvalidPackage> ReadMetadata(
+        Stream packageStream,
+        long maximumManifestBytes
+    )
+    {
+        try
+        {
+            var metadata = ReadRequiredMetadata(
+                packageStream,
+                maximumManifestBytes
+            );
+            var id = metadata
+                .Element(metadata.Name.Namespace + "id")!
+                .Value.Trim();
+            var version = metadata
+                .Element(metadata.Name.Namespace + "version")!
+                .Value.Trim();
+
+            return PackageIdentityValidator.Validate(id, version) switch
+            {
+                Success<PackageIdentity> success =>
+                    new Success<PackageMetadata>(
+                        new PackageMetadata(
+                            success.Value,
+                            version,
+                            Value("authors") ?? string.Empty,
+                            Value("description") ?? string.Empty,
+                            Value("title"),
+                            Value("tags"),
+                            Value("projectUrl"),
+                            ReadPackageTypes(metadata)
+                        )
+                    ),
+                Failure<InvalidPackage> failure => new Failure<InvalidPackage>(
+                    failure.Error
+                ),
+            };
+
+            string? Value(string name) =>
+                metadata.Element(metadata.Name.Namespace + name)?.Value.Trim();
+        }
+        catch (Exception ex)
+            when (ex
+                    is InvalidDataException
+                        or XmlException
+                        or ReadLimitExceededException
+            )
+        {
+            return new Failure<InvalidPackage>(new InvalidPackage(ex.Message));
+        }
+    }
+
+    private static string[] ReadPackageTypes(XElement metadata)
+    {
+        var ns = metadata.Name.Namespace;
+        var names = metadata
+            .Elements(ns + "packageTypes")
+            .Elements(ns + "packageType")
+            .Select(type =>
+                ((string?)type.Attribute("name"))?.Trim() ?? string.Empty
+            )
+            .Where(name => name.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        return names.Length == 0 ? ["Dependency"] : names;
+    }
+
+    private static XElement ReadRequiredMetadata(
+        Stream packageStream,
+        long maximumManifestBytes
+    )
+    {
+        var manifest = ReadManifest(packageStream, maximumManifestBytes);
+
+        var root = manifest.Root
+            ?? throw new InvalidDataException("Manifest is empty.");
+
+        if (root.Name.LocalName != "package")
+            throw new InvalidDataException("Expected a package root element.");
+
+        var ns = root.Name.Namespace;
+
+        var metadataElements = root.Elements(ns + "metadata").Take(2).ToArray();
+        if (metadataElements.Length != 1)
+            throw new InvalidDataException(
+                "Manifest must contain exactly one metadata element."
+            );
+
+        var metadata = metadataElements[0];
+        var ids = metadata.Elements(ns + "id").Take(2).ToArray();
+        var versions = metadata.Elements(ns + "version").Take(2).ToArray();
+        if (ids.Length != 1 || versions.Length != 1)
+            throw new InvalidDataException(
+                "Manifest must contain exactly one package ID and version."
+            );
+
+        var id = ids[0].Value.Trim();
+        var version = versions[0].Value.Trim();
+
+        if (string.IsNullOrWhiteSpace(id))
+            throw new InvalidDataException("Manifest is missing a package ID.");
+
+        if (string.IsNullOrWhiteSpace(version))
+            throw new InvalidDataException(
+                "Manifest is missing a package version."
+            );
+
+        return metadata;
+    }
+}

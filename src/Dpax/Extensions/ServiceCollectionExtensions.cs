@@ -1,9 +1,11 @@
 using Dpax.Configuration;
 using Dpax.Features.ApiKeys;
+using Dpax.Features.Packages;
 using Dpax.Features.Users;
+using Dpax.NuGet;
+using Dpax.NuGet.Contracts;
 using Dpax.Persistence;
 using Dpax.Services;
-using Dpax.Services.Package;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -69,7 +71,7 @@ public static class ServiceCollectionExtensions
             .ValidateOnStart();
 
         services.AddSingleton<IdentificationMiddleware>();
-        services.AddSingleton<ServiceIndexService>();
+        services.AddNuGetProtocol();
         services.AddSingleton<IStorageService>(provider =>
         {
             var options = provider
@@ -92,9 +94,12 @@ public static class ServiceCollectionExtensions
             .BindConfiguration(PublishingOptions.SectionName);
         services.AddSingleton<PackageWriteAuthorizer>();
         services.AddScoped<PackageService>();
-        services.AddScoped<PackageRegistrationService>();
-        services.AddScoped<PackageContentService>();
-        services.AddScoped<SearchService>();
+        services.AddScoped<IPackagePublishing>(provider =>
+            provider.GetRequiredService<PackageService>()
+        );
+        services.AddScoped<IPackageMetadata, PackageRegistrationService>();
+        services.AddScoped<IPackageContent, PackageContentService>();
+        services.AddScoped<IPackageSearch, SearchService>();
 
         return services;
     }

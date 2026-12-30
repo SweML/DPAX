@@ -3,6 +3,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS backend-build
 WORKDIR /src
 COPY src/Dpax/Dpax.csproj src/Dpax/
+COPY src/Dpax.NuGet/Dpax.NuGet.csproj src/Dpax.NuGet/
 COPY src/Dpax.Results/Dpax.Results.csproj src/Dpax.Results/
 RUN dotnet restore src/Dpax/Dpax.csproj
 COPY src/ src/
