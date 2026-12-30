@@ -3,7 +3,7 @@ using System.Text.Json;
 using Dpax.NuGet.Dtos;
 using Microsoft.AspNetCore.Mvc.Testing;
 
-namespace Dpax.Tests;
+namespace Dpax.Tests.Hosting;
 
 public class ApiTests : IClassFixture<WebApplicationFactory<Program>>
 {

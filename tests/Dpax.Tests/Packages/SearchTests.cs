@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using NuGet.Versioning;
 
-namespace Dpax.Tests;
+namespace Dpax.Tests.Packages;
 
 public sealed class SearchTests : IDisposable
 {

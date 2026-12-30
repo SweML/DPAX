@@ -2,6 +2,8 @@
 !src/
 !src/Dpax/
 !src/Dpax/**
+!src/Dpax.NuGet/
+!src/Dpax.NuGet/**
 !src/Dpax.Results/
 !src/Dpax.Results/**
 !frontend/

@@ -23,7 +23,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-namespace Dpax.Tests;
+namespace Dpax.Tests.Packages;
 
 public sealed class PublishPackageTests : IDisposable
 {

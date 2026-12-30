@@ -218,8 +218,9 @@ PublishScripts/
 **/[Pp]ackages/*
 # except build/, which is used as an MSBuild target.
 !**/[Pp]ackages/build/
-# Dpax package features are source files.
+# Dpax package features and tests are source files.
 !/src/Dpax/Features/Packages/**
+!/tests/Dpax.Tests/Packages/**
 # Uncomment if necessary however generally it will be regenerated when needed
 #!**/[Pp]ackages/repositories.config
 # NuGet v3's project.json files produces more ignorable files

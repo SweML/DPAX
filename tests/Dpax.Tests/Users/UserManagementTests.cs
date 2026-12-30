@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 
-namespace Dpax.Tests;
+namespace Dpax.Tests.Users;
 
 public sealed class UserManagementTests
 {
