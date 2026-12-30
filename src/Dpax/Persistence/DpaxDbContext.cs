@@ -10,10 +10,37 @@ public sealed class DpaxDbContext(DbContextOptions<DpaxDbContext> options)
 {
     public DbSet<Package> Packages => Set<Package>();
     public DbSet<PackageVersion> PackageVersions => Set<PackageVersion>();
+    internal const string CreatedAt = "CreatedAtUtc";
+    internal const string LastLogin = "LastLoginAtUtc";
+
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default
+    )
+    {
+        foreach (
+            var entry in ChangeTracker
+                .Entries<IdentityUser>()
+                .Where(entry => entry.State == EntityState.Added)
+        )
+            entry.Property<DateTimeOffset?>(CreatedAt).CurrentValue =
+                DateTimeOffset.UtcNow;
+        return base.SaveChangesAsync(
+            acceptAllChangesOnSuccess,
+            cancellationToken
+        );
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder
+            .Entity<IdentityUser>()
+            .Property<DateTimeOffset?>(CreatedAt);
+        modelBuilder
+            .Entity<IdentityUser>()
+            .Property<DateTimeOffset?>(LastLogin);
+
         var packages = modelBuilder.Entity<Package>();
         packages.HasKey(package => package.Id);
         packages.Property(package => package.Id).ValueGeneratedNever();

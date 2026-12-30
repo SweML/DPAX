@@ -1,4 +1,5 @@
-﻿import { useState, type FormEvent } from "react"
+import { ManageUser } from "./ManageUser"
+import { useState, type FormEvent } from "react"
 import { Dialog } from "@base-ui/react/dialog"
 import {
   ArrowUp,
@@ -123,7 +124,7 @@ export function UsersPage({
         <RegistryNotice item="users" status={state.status} onRetry={retry} />
       ) : matches.length ? (
         <div className="overflow-auto border">
-          <table className="w-full min-w-[32rem] table-fixed text-left">
+          <table className="w-full min-w-[42rem] table-fixed text-left">
             <thead className="bg-muted text-xs">
               <tr>
                 {columns.map(({ key, label }) => {
@@ -150,6 +151,12 @@ export function UsersPage({
                     </th>
                   )
                 })}
+                <th scope="col" className="w-28">
+                  Status
+                </th>
+                <th scope="col" className="w-24">
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody className="bg-card">
@@ -168,6 +175,20 @@ export function UsersPage({
                     {user.email || "—"}
                   </td>
                   <td className="px-4">{roles(user).join(", ")}</td>
+                  <td className={user.isDisabled ? "text-destructive" : ""}>
+                    {user.isDisabled ? "Disabled" : "Active"}
+                  </td>
+                  <td>
+                    <ManageUser
+                      user={user}
+                      self={user.id === currentId}
+                      onSessionExpired={onSessionExpired}
+                      onChanged={() => {
+                        setCreated("")
+                        retry()
+                      }}
+                    />
+                  </td>
                 </tr>
               ))}
             </tbody>
