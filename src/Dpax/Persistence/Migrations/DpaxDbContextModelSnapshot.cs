@@ -22,7 +22,7 @@ partial class DpaxDbContextModelSnapshot : ModelSnapshot
 #pragma warning disable 612, 618
         modelBuilder.HasAnnotation("ProductVersion", "11.0.1");
 
-        modelBuilder.Entity("Dpax.Persistence.Entities.FeedKey", b =>
+        modelBuilder.Entity("Dpax.Features.ApiKeys.FeedKey", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()

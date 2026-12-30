@@ -1,6 +1,6 @@
 using Dpax.Identity;
 
-namespace Dpax.Endpoints.ApiKeys;
+namespace Dpax.Features.ApiKeys;
 
 public static class ApiKeyEndpoints
 {

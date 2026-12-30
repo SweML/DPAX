@@ -1,4 +1,5 @@
 using Dpax.Endpoints;
+using Dpax.Features.ApiKeys;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;

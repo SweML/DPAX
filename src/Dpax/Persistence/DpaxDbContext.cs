@@ -1,3 +1,4 @@
+using Dpax.Features.ApiKeys;
 using Dpax.Persistence.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -42,20 +43,7 @@ public sealed class DpaxDbContext(DbContextOptions<DpaxDbContext> options)
             .Entity<IdentityUser>()
             .Property<DateTimeOffset?>(LastLogin);
 
-        var keys = modelBuilder.Entity<FeedKey>();
-        keys.HasIndex(key => key.Digest).IsUnique();
-        keys.Property(key => key.Name).HasMaxLength(100);
-        keys.Property(key => key.Digest).HasMaxLength(64);
-        keys.Property(key => key.CreatedAtUtc)
-            .HasConversion(
-                value => value.UtcTicks,
-                value => new DateTimeOffset(value, TimeSpan.Zero)
-            );
-        keys.Property(key => key.ExpiresAtUtc)
-            .HasConversion(
-                value => value.UtcTicks,
-                value => new DateTimeOffset(value, TimeSpan.Zero)
-            );
+        modelBuilder.ApplyConfiguration(new FeedKeyConfiguration());
         var packages = modelBuilder.Entity<Package>();
         packages.HasKey(package => package.Id);
         packages.Property(package => package.Id).ValueGeneratedNever();

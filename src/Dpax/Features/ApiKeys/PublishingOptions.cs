@@ -1,4 +1,4 @@
-namespace Dpax.Configuration;
+namespace Dpax.Features.ApiKeys;
 
 public sealed class PublishingOptions
 {
