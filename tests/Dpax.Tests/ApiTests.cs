@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using Dpax.Dtos;
+using Dpax.NuGet.Dtos;
 using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Dpax.Tests;

@@ -1,7 +1,7 @@
 using Dpax.Features.Packages;
+using Dpax.NuGet.Contracts;
 using Dpax.Persistence;
 using Dpax.Persistence.Entities;
-using Dpax.Services.Package;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;

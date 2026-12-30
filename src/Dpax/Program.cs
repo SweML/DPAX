@@ -4,6 +4,7 @@ using Dpax.Extensions;
 using Dpax.Features.ApiKeys;
 using Dpax.Features.Users;
 using Dpax.Identity;
+using Dpax.NuGet;
 using Dpax.Persistence;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.ResponseCompression;
@@ -55,7 +56,7 @@ app.UseAuthentication();
 app.UseMiddleware<SessionValidationMiddleware>();
 app.UseAuthorization();
 
-app.MapNuGetEndpoints();
+app.MapNuGetEndpoints<FeedAuthorizationFilter>();
 app.MapIdentityEndpoints();
 app.MapUserEndpoints();
 app.MapApiKeyEndpoints();
