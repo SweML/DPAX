@@ -1,4 +1,4 @@
-namespace Dpax.Dtos.PackageRegistry;
+namespace Dpax.Features.Packages.Dtos;
 
 public class PackageDto
 {

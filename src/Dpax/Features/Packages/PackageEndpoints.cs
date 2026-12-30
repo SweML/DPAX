@@ -1,6 +1,6 @@
 using Dpax.Identity;
 
-namespace Dpax.Endpoints.Packages;
+namespace Dpax.Features.Packages;
 
 public static class PackageEndpoints
 {

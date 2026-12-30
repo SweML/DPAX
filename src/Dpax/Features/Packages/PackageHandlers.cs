@@ -1,5 +1,4 @@
-using Dpax.Dtos.PackageRegistry;
-using Dpax.Features.Packages;
+using Dpax.Features.Packages.Dtos;
 using Dpax.Persistence;
 using Dpax.Persistence.Entities;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -7,7 +6,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using NuGet.Versioning;
 
-namespace Dpax.Endpoints.Packages;
+namespace Dpax.Features.Packages;
 
 public static class PackageHandlers
 {

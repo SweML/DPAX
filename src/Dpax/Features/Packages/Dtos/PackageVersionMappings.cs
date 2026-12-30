@@ -1,7 +1,7 @@
 using System.Linq.Expressions;
 using Dpax.Persistence.Entities;
 
-namespace Dpax.Dtos.PackageRegistry;
+namespace Dpax.Features.Packages.Dtos;
 
 internal static class PackageVersionMappings
 {
