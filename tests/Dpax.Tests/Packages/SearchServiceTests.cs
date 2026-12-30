@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using NuGet.Versioning;
 
-namespace Dpax.Tests;
+namespace Dpax.Tests.Packages;
 
 public sealed class SearchServiceTests : IAsyncLifetime
 {

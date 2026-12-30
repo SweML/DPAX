@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
-namespace Dpax.Tests;
+namespace Dpax.Tests.Persistence;
 
 public sealed class DpaxDbContextTests
 {

@@ -18,6 +18,7 @@
   <Folder Name="/tests/">
     <File Path="tests/Directory.Build.props" />
     <File Path="tests/coverage.config" />
+    <Project Path="tests/Dpax.NuGet.Tests/Dpax.NuGet.Tests.csproj" />
     <Project Path="tests/Dpax.Tests/Dpax.Tests.csproj" />
   </Folder>
 </Solution>

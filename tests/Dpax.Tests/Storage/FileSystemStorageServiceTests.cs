@@ -1,7 +1,7 @@
 using Dpax.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace Dpax.Tests;
+namespace Dpax.Tests.Storage;
 
 public sealed class FileSystemStorageServiceTests : IDisposable
 {
