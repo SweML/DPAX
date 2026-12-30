@@ -22,6 +22,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using static Dpax.Tests.Packages.PackageTestData;
 
 namespace Dpax.Tests.Packages;
 
@@ -1331,9 +1332,6 @@ public sealed class PublishPackageTests : IDisposable
         );
     }
 
-    private static string Manifest(string id, string version) =>
-        $"<package><metadata><id>{id}</id><version>{version}</version></metadata></package>";
-
     private PackageService CreateService(
         IStorageService storage,
         DpaxDbContext? database = null
@@ -1352,49 +1350,6 @@ public sealed class PublishPackageTests : IDisposable
                 .AddInterceptors(interceptors)
                 .Options
         );
-
-    private static MultipartFormDataContent CreateUpload(byte[] package)
-    {
-        var body = new MultipartFormDataContent();
-        // NuGet ignores the part name and file name; the first section is the package.
-        body.Add(
-            new ByteArrayContent(package),
-            "arbitrary-name",
-            "arbitrary-file.nupkg"
-        );
-        return body;
-    }
-
-    private static byte[] CreatePackage(string? manifest = null)
-    {
-        using var package = new MemoryStream();
-        using (
-            var archive = new ZipArchive(
-                package,
-                ZipArchiveMode.Create,
-                leaveOpen: true
-            )
-        )
-        {
-            using var writer = new StreamWriter(
-                archive.CreateEntry("Example.nuspec").Open()
-            );
-            writer.Write(
-                manifest
-                    ?? """
-                    <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
-                      <metadata>
-                        <id>Example</id>
-                        <version>1.0.0</version>
-                        <authors>Dpax</authors>
-                        <description>Test package.</description>
-                      </metadata>
-                    </package>
-                    """
-            );
-        }
-        return package.ToArray();
-    }
 
     public void Dispose()
     {
