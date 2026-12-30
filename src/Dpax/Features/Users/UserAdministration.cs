@@ -1,5 +1,5 @@
+using Dpax.Features.Identity;
 using Dpax.Features.Users.Dtos;
-using Dpax.Identity;
 using Dpax.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;

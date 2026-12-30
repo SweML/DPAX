@@ -1,7 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 
-namespace Dpax.Identity;
+namespace Dpax.Features.Identity;
 
 // Validate both cookie and bearer principals on the next request after a security stamp change.
 internal sealed class SessionValidationMiddleware(RequestDelegate next)

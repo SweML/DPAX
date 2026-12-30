@@ -1,12 +1,12 @@
 using Dpax.Configuration;
 using Dpax.Features.ApiKeys;
+using Dpax.Features.Identity;
 using Dpax.Features.Packages;
 using Dpax.Features.Users;
 using Dpax.NuGet;
 using Dpax.NuGet.Contracts;
 using Dpax.Persistence;
 using Dpax.Services;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -29,14 +29,7 @@ public static class ServiceCollectionExtensions
             }
         );
 
-        services
-            .AddIdentityApiEndpoints<IdentityUser>()
-            .AddRoles<IdentityRole>()
-            .AddEntityFrameworkStores<DpaxDbContext>();
-        services.ConfigureApplicationCookie(options =>
-            options.Cookie.Path = "/"
-        );
-        services.AddAuthorization();
+        services.AddDpaxIdentity();
         services.AddScoped<UserAdministration>();
 
         services

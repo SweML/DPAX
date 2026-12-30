@@ -1,4 +1,4 @@
-namespace Dpax.Identity;
+namespace Dpax.Features.Identity;
 
 internal static class IdentityRoles
 {
