@@ -1,3 +1,4 @@
+import { ApiKeysPage } from "@/features/api-keys/ApiKeysPage"
 import { AppShell } from "@/components/AppShell"
 import { UsersPage } from "@/features/users/UsersPage"
 import { useEffect } from "react"
@@ -13,7 +14,10 @@ export default function App() {
   const usersActive = Boolean(
     user?.isAdmin && /^\/users\/?$/.test(window.location.pathname)
   )
-  const validRoute = route !== null || usersActive
+  const keysActive = Boolean(
+    user?.isAdmin && /^\/api-keys\/?$/.test(window.location.pathname)
+  )
+  const validRoute = route !== null || usersActive || keysActive
 
   useEffect(() => {
     if (loading) return
@@ -32,8 +36,14 @@ export default function App() {
           <p role="status">Checking your session…</p>
         </main>
       ) : user ? (
-        <AppShell user={user} usersActive={usersActive} onSignOut={signOut}>
-          {usersActive ? (
+        <AppShell
+          user={user}
+          page={keysActive ? "api-keys" : usersActive ? "users" : "packages"}
+          onSignOut={signOut}
+        >
+          {keysActive ? (
+            <ApiKeysPage onSessionExpired={clearSession} />
+          ) : usersActive ? (
             <UsersPage currentId={user.id} onSessionExpired={clearSession} />
           ) : (
             <PackagesPage

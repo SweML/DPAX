@@ -10,7 +10,10 @@ public static class NuGetEndpoints
         this IEndpointRouteBuilder endpoints
     )
     {
-        var group = endpoints.MapGroup("/v3").WithTags("NuGet");
+        var group = endpoints
+            .MapGroup("/v3")
+            .WithTags("NuGet")
+            .AddEndpointFilter<FeedAuthorizationFilter>();
 
         group
             .MapGet("/index.json", NuGetHandlers.ServiceIndex)
@@ -80,8 +83,7 @@ public static class NuGetEndpoints
             .MapGroup("/package")
             .WithMetadata(
                 new NuGetResourceMetadata(PublishResourceType, "/v3/package")
-            )
-            .AddEndpointFilter<PackageWriteAuthorizationFilter>();
+            );
 
         publishing
             .MapPut("", NuGetHandlers.PublishPackage)

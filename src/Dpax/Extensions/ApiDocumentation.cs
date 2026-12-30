@@ -23,7 +23,7 @@ internal static class ApiDocumentation
                     {
                         Type = SecuritySchemeType.ApiKey,
                         In = ParameterLocation.Header,
-                        Name = PackageWriteAuthorizationFilter.ApiKeyHeader,
+                        Name = FeedAuthorizationFilter.ApiKeyHeader,
                     };
                 document.Components.SecuritySchemes["IdentityCookie"] =
                     new OpenApiSecurityScheme
@@ -80,7 +80,12 @@ internal static class ApiDocumentation
                 if (
                     context.Description.RelativePath is { } path
                     && (
-                        path == "users"
+                        path == "api-keys"
+                        || path.StartsWith(
+                            "api-keys/",
+                            StringComparison.Ordinal
+                        )
+                        || path == "users"
                         || path.StartsWith("users/", StringComparison.Ordinal)
                         || path.StartsWith(
                             "identity/",
